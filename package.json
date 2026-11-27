@@ -10,7 +10,7 @@
     "build:web": "vite build --config apps/web/vite.config.ts && node scripts/prepare-pwa.mjs",
     "build:desktop": "node scripts/build-desktop.mjs",
     "desktop": "electron apps/desktop",
-    "dist:win": "electron-builder --config apps/desktop/electron-builder.yml --win nsis --x64",
+    "dist:win": "electron-builder --config apps/desktop/electron-builder.yml --win nsis --x64 --publish never",
     "typecheck": "tsc --noEmit",
     "lint": "tsc --noEmit --noUnusedLocals --noUnusedParameters",
     "test": "vitest run",

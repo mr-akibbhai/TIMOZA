@@ -75,6 +75,8 @@ No production website, public release, paid service or billing change was made. 
 
 ## GitHub delivery
 
+The first GitHub run for a496f408a7d599739c02f7afc71f26612fe11340 passed application checks and built its installer, then failed because electron-builder attempted implicit CI publishing and no publishing token was configured. The follow-up disables publishing explicitly with --publish never and limits the workflow token to contents: read. No publishing credential was added. Hosted rerun status is reported separately; this failed first run is retained in history.
+
 Approved repository: https://github.com/mr-akibbhai/TIMOZA, branch main. The remote was rechecked and remained empty; the initial main commit/push is authorized. Intended source is reviewed for private data/secrets; .env, databases, profiles, build outputs and installers are excluded. Source commit/push proceeds after the local checks; its exact hash and verified remote status are reported in the delivery response. Live OAuth/email acceptance remains a separate explicit blocker. Never force-push.
 
 ## Next user action

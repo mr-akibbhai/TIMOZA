@@ -19,6 +19,8 @@ NSIS produces `release/TIMOZA-Setup-1.0.0.exe`, a per-user installer with a dire
 
 Test the installed app on a clean Windows user profile before distributing it. Validate tray behavior, moving between monitors, native notification display, Windows launch-at-login, sleep/resume and retention after app upgrade. Tests use isolated temporary profiles and do not change the user's startup configuration.
 
+The dist:win command explicitly uses --publish never. CI has contents: read permissions and supplies no publishing token. electron-builder 26 otherwise attempts implicit publishing under CI; the first hosted validation built the installer but failed at that unauthorized publishing stage because no token existed. The explicit flag prevents that stage. A public release requires a separate approved workflow.
+
 ## Source control / CI
 
 The approved remote is `https://github.com/mr-akibbhai/TIMOZA`, branch `main`. Git advertised no commits or branches, and the user explicitly approved its initial main commit/push. Local main/origin are configured. Source commit/push follows staged review and passing local checks; record the actual matching remote hash in the delivery response. Live OAuth, personal email/account and transport acceptance remain explicit release blockers. Never force-push. The included Windows workflow runs lint, builds and automated checks without uploading or publicly releasing the installer. `.env`, credentials, databases, binaries and test profiles are ignored.
