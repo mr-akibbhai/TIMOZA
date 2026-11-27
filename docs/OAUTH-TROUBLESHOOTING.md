@@ -34,6 +34,6 @@ Settings navigation was interrupted by manual input. The user was asked to resta
 
 ## Resolution verified
 
-After tools reloaded, get_project_url returned exactly https://sbgltlkcubgwfsxrdeln.supabase.co and list_extensions returned 78 catalog entries. The configured eight tools and read_only=false URL remain unchanged. No further OAuth flow is needed. Read access is confirmed; write capability was not exercised. Read-only schema/history/function preflight also matches the reviewed baseline. Database modifications remain stopped until the user resumes them after diagnosis.
+After tools reloaded, get_project_url returned exactly https://sbgltlkcubgwfsxrdeln.supabase.co and list_extensions returned 78 catalog entries. The configured eight tools/read_only=false URL remain unchanged. No further OAuth flow is needed. Read-only schema/history/function preflight matched the reviewed baseline. No database writes were made during diagnosis. Afterward, the user explicitly resumed migration and verification; the reviewed sticky-desk migration was applied successfully. Its results are in VALIDATION.md.
 
 Process 24408 no longer exists and owns no alternative listener. No separate CLI log file was found; captured output records successful login and exit code 0. A later callback-page retry would meet the closed listener. The exact browser-request sequence was not recorded, so that sequence is an inference rather than an HTTP trace.

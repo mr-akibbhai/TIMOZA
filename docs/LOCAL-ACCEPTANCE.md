@@ -1,6 +1,6 @@
 # Local account acceptance
 
-**28 November checkpoint:** the updated sticky desk is locally available and MCP OAuth/read access are verified. Live sync acceptance still requires resuming database writes and applying/verifying the new sticky-desk migration. The user has not registered yet; Codex will not create an account or send Auth email on their behalf.
+**28 November checkpoint:** the updated sticky desk and all four live migrations are ready. MCP OAuth, RLS/privileges, validator functions, public Auth settings and anonymous denial are verified. The user will now register personally; Codex will not create an account or send Auth email on their behalf. Real email and signed-in synchronization remain pending acceptance.
 
 The configured app runs at **http://127.0.0.1:5173/** on this computer. Keep its development server running while opening verification/recovery links. These exact local callback URLs are already allowed by the dedicated TIMOZA Supabase project.
 

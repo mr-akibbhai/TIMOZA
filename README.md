@@ -34,11 +34,11 @@ The installer is written to `release/TIMOZA-Setup-1.0.0.exe`. It is unsigned unl
 
 ## Cloud configuration
 
-The dedicated TIMOZA project is **`sbgltlkcubgwfsxrdeln`**. Its three versioned migrations have been applied and verified, including hosted RLS/security acceptance. Email/Password, required email verification, a 12-character password minimum and exact local redirects are configured. The public client key is saved in ignored `.env`. Do not create a duplicate project or use another project's database or credentials.
+The dedicated TIMOZA project is **`sbgltlkcubgwfsxrdeln`**. Four versioned migrations are applied and verified, including the sticky-desk tables and protected RPC. Email/Password, required email verification, a 12-character password minimum and exact local redirects are configured. The public client key is saved in ignored `.env`. Do not create a duplicate project or use another project's database or credentials.
 
-Applied migration files are `20261125223631_timoza_initial.sql`, `20261125223636_harden_sync.sql` and `20261125223841_foreign_key_indexes.sql`; do not reapply them. Vite reads the repository environment through its explicit `envDir` and rejects private keys before bundling. Live registration/email/recovery and signed-in cross-device acceptance await the user's own registration; code, mocked tests and SQL acceptance are reported separately in `docs/VALIDATION.md`.
+Applied migration files are `20261125223631_timoza_initial.sql`, `20261125223636_harden_sync.sql`, `20261125223841_foreign_key_indexes.sql` and `20261127191925_sticky_desk.sql`; do not reapply them. Vite reads the repository environment through its explicit `envDir` and rejects private keys before bundling. Live registration/email/recovery and signed-in cross-device acceptance await the user's own registration; automated and live verification are reported separately in `docs/VALIDATION.md`.
 
-The 28 November sticky-desk migration `20261128000100_sticky_desk.sql` adds workspaces/task cards and extends the protected sync RPC. It passes local PostgreSQL/RLS tests but has **not been applied live**. Minimal-scope OAuth/read access and live baseline preflight now work. Database writes remain stopped under the latest troubleshooting instruction; resuming and verifying the new migration is required before cloud layout synchronization is ready. Local storage remains usable and existing records are preserved.
+The sticky-desk extension was applied after explicit resume approval on 28 November. Live verification confirms 16 RLS tables, 28 foreign keys, no missing FK indexes, private validators, owner policies and denied anonymous task/workspace/card reads. Local SQLite/IndexedDB data and UUIDs are preserved. Real account/email and cross-client sync acceptance remain pending the user's personal registration.
 
 ```dotenv
 VITE_SUPABASE_URL=https://sbgltlkcubgwfsxrdeln.supabase.co

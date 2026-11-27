@@ -1,18 +1,19 @@
 # Dedicated TIMOZA cloud setup
 
-Use only the existing TIMOZA project `sbgltlkcubgwfsxrdeln` at `https://sbgltlkcubgwfsxrdeln.supabase.co`. The three migrations below were applied and verified against this hosted project on 26 November. The later `20261128000100_sticky_desk.sql` extension is locally tested but awaits renewed MCP OAuth, live preflight and application. Official MCP OAuth uses only projects:read, database:read and database:write; secrets:read was explicitly excluded. The public client key was read from the project's Connect dialog and saved only to ignored `.env`.
+Use only the existing TIMOZA project `sbgltlkcubgwfsxrdeln` at `https://sbgltlkcubgwfsxrdeln.supabase.co`. The first three migrations were verified on 26 November; `20261127191925_sticky_desk.sql` was applied and verified after explicit resume approval on 28 November. All four are live. Official MCP OAuth uses only projects:read, database:read and database:write; secrets:read was explicitly excluded. The public client key was read from the project's Connect dialog and saved only to ignored `.env`.
 
 | Hosted version | Local file                                                   |
 | -------------- | ------------------------------------------------------------ |
 | 20261125223631 | `supabase/migrations/20261125223631_timoza_initial.sql`      |
 | 20261125223636 | `supabase/migrations/20261125223636_harden_sync.sql`         |
 | 20261125223841 | `supabase/migrations/20261125223841_foreign_key_indexes.sql` |
+| 20261127191925 | `supabase/migrations/20261127191925_sticky_desk.sql`         |
 
 Local filenames match hosted history. Do not reapply these migrations or reset the database. Future schema changes require a reviewed forward migration.
 
 The following records current configuration and the boundaries for future changes:
 
-1. Inspect only TIMOZA's schema/history before future migrations. The three migrations above are already applied; do not create a duplicate project or reset the database. See `RECOVERY.md` for forward-migration and recovery boundaries.
+1. Inspect only TIMOZA's schema/history before future migrations. The four migrations above are already applied; do not create a duplicate project or reset the database. See `RECOVERY.md` for forward-migration and recovery boundaries.
 2. Email/Password signup, required email confirmation and the minimum password length of 12 are already configured. A production sender requires a separately approved SMTP setup.
 3. Local callbacks are already configured. A future approved production deployment needs its exact URL added to the allowlist. Desktop verification/recovery links open the approved web application; after verification the desktop accepts ordinary password login.
    Current hosted configuration: Email/Password and required email confirmation enabled; minimum password length 12; Site URL `http://127.0.0.1:5173/`; exact redirects `http://127.0.0.1:5173/` and `http://localhost:5173/`. No public production callback is guessed or configured.
