@@ -1,0 +1,132 @@
+/* Task-critical text remains readable in compact layouts. */
+.mini-widget > .widget-footer {
+  padding: 9px 18px;
+  flex: none;
+  border-top: 1px solid var(--border);
+}
+.widget-note {
+  padding: 15px 0;
+}
+.widget-note label {
+  display: block;
+  font-size: 13px;
+  color: var(--muted);
+}
+.widget-note input {
+  margin-top: 8px;
+}
+.widget-note .button {
+  margin-top: 6px;
+}
+.widget-note p {
+  font-size: 12px;
+  white-space: pre-wrap;
+  padding: 10px 0;
+}
+.sidebar nav > button,
+.topbar .button-primary,
+.global-search input,
+.workspace-badge strong,
+.profile strong,
+.task-title,
+.upcoming-panel .task-title,
+.page-heading p,
+.stat-top,
+.next-copy p,
+.today-panel h2,
+.notes-panel h2,
+.schedule-item strong,
+.aside-empty,
+.mini-grid > button,
+.quick-note,
+.notes-panel textarea,
+.calendar-task > span,
+.countdown strong {
+  font-size: 14px !important;
+}
+.task-meta,
+.upcoming-panel .task-meta,
+.stat-card > small,
+.workspace-badge small,
+.profile small,
+.notification-copy p,
+.mini-grid .weekday,
+.calendar-task > small,
+.activity-list small,
+.quick-note,
+.chart-column > span,
+.mini-calendar h3,
+.gentle-message p {
+  font-size: 12px;
+}
+.task-meta > span:last-child {
+  font-size: 13px;
+}
+.priority,
+.status,
+.upcoming-panel .priority {
+  font-size: 12px;
+}
+.countdown small {
+  font-size: 9px;
+}
+.countdown-large strong {
+  font-size: 29px !important;
+}
+.mini-calendar .section-heading {
+  gap: 5px;
+}
+.activity-list p {
+  font-size: 13px;
+}
+.notes-panel textarea {
+  min-height: 90px !important;
+}
+.calendar-cell {
+  min-height: 145px;
+}
+.calendar-week .calendar-cell {
+  min-height: 500px;
+}
+.task-row {
+  min-height: 90px;
+}
+.widget-route .widget-task-title,
+.widget-preview .widget-task-title {
+  font-size: 14px;
+}
+.mini-widget .countdown:not(.countdown-large) strong {
+  font-size: 16px !important;
+}
+@media (max-width: 600px) {
+  .stat-top,
+  .page-heading p {
+    font-size: 13px !important;
+  }
+  .stat-card > small {
+    font-size: 11px;
+  }
+  .task-title,
+  .upcoming-panel .task-title {
+    font-size: 14px !important;
+  }
+  .task-meta > span:last-child {
+    font-size: 12px;
+  }
+  .priority,
+  .status {
+    font-size: 11px;
+  }
+  .upcoming-panel .task-meta {
+    font-size: 11px;
+  }
+  .upcoming-panel .countdown strong {
+    font-size: 13px !important;
+  }
+  .upcoming-panel .countdown small {
+    font-size: 8px;
+  }
+  .upcoming-panel .countdown-unit {
+    min-width: 16px;
+  }
+}

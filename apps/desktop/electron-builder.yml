@@ -1,0 +1,19 @@
+appId: com.timoza.app
+productName: TIMOZA
+directories:
+  app: apps/desktop
+  output: release
+files:
+  - build/**/*
+  - package.json
+asar: true
+win:
+  target: nsis
+  artifactName: TIMOZA-Setup-${version}.${ext}
+  signExecutable: false
+  icon: apps/desktop/build/renderer/icon.ico
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true

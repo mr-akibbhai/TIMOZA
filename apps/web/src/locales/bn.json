@@ -1,0 +1,12 @@
+{
+  "app.name": "টিমোজা",
+  "app.tagline": "সময়কে চোখের সামনে রাখুন। অগ্রগতি ধরে রাখুন।",
+  "task.create": "কাজ তৈরি করুন",
+  "task.complete": "সম্পন্ন",
+  "task.overdue": "সময় পেরিয়ে গেছে",
+  "task.deadline": "সময়সীমা",
+  "nav.dashboard": "সারসংক্ষেপ",
+  "nav.tasks": "আমার কাজ",
+  "nav.calendar": "ক্যালেন্ডার",
+  "nav.settings": "সেটিংস"
+}

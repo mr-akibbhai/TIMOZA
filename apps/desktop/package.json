@@ -1,0 +1,9 @@
+{
+  "name": "timoza-desktop",
+  "productName": "TIMOZA",
+  "version": "1.0.0",
+  "description": "Keep your time visible. Keep your progress moving.",
+  "author": "TIMOZA",
+  "main": "build/main.cjs",
+  "private": true
+}

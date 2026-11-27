@@ -1,0 +1,12 @@
+{
+  "app.name": "TIMOZA",
+  "app.tagline": "Keep your time visible. Keep your progress moving.",
+  "task.create": "Create task",
+  "task.complete": "Complete",
+  "task.overdue": "Overdue",
+  "task.deadline": "Deadline",
+  "nav.dashboard": "Overview",
+  "nav.tasks": "My tasks",
+  "nav.calendar": "Calendar",
+  "nav.settings": "Settings"
+}

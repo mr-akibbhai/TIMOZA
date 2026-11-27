@@ -1,0 +1,28 @@
+name: TIMOZA validation
+on:
+  push:
+  pull_request:
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.25.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: node node_modules/electron/install.js
+      - run: pnpm build
+      - run: pnpm lint
+      - run: pnpm test
+      - run: pnpm exec playwright install chromium
+      - run: pnpm test:e2e
+      - run: pnpm test:desktop
+      - run: pnpm test:cloud-smoke
+      - run: pnpm test:pwa
+      - run: pnpm dist:win
+      - run: pnpm test:packaged
