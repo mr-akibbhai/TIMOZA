@@ -31,3 +31,9 @@ In that interactive flow, open the printed official URL, sign in yourself, and p
 Keep the MCP URL scoped to project sbgltlkcubgwfsxrdeln and preserve the exact approved tool allowlist. No secrets:read scope, other project, service key, password, billing change or database write is part of this repair.
 
 Settings navigation was interrupted by manual input. The user was asked to restart/reconnect only timoza_supabase and preserve its URL/allowlist. No further authorization URL was generated after the user requested diagnosis only, and no database writes/migrations were performed during this follow-up.
+
+## Resolution verified
+
+After tools reloaded, get_project_url returned exactly https://sbgltlkcubgwfsxrdeln.supabase.co and list_extensions returned 78 catalog entries. The configured eight tools and read_only=false URL remain unchanged. No further OAuth flow is needed. Read access is confirmed; write capability was not exercised. Read-only schema/history/function preflight also matches the reviewed baseline. Database modifications remain stopped until the user resumes them after diagnosis.
+
+Process 24408 no longer exists and owns no alternative listener. No separate CLI log file was found; captured output records successful login and exit code 0. A later callback-page retry would meet the closed listener. The exact browser-request sequence was not recorded, so that sequence is an inference rather than an HTTP trace.
