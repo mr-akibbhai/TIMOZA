@@ -20,6 +20,7 @@ Android instrumentation instructions now target the application module. The app'
 | TypeScript and configured unused-code lint | Passed; no separate ESLint configuration |
 | Unit/integration, local persistence, sync conflicts, PostgreSQL/RLS and update-security fixtures | 157 passed across 18 files |
 | Native Electron development suite | 26 passed, including Mini restart bounds, account isolation and IPC restrictions |
+| Controlled renderer-startup diagnostic | Passed: a 6.5-second module delay reproduced failure of the original URL-only setup; document readiness followed by the same five-second account assertion passed |
 | Browser workflows | 26 passed, including responsive widths from 375 through 1920 pixels |
 | Built PWA and isolated Supabase SDK initialization | 1 passed each; SDK smoke uses an invalid test-only endpoint |
 | Windows installer/portable archive and packaged suite | Both built and archive-verified; all 24 embedded build files matched in each; 26 packaged tests passed; unsigned local candidates only |
@@ -31,6 +32,10 @@ Android instrumentation instructions now target the application module. The app'
 | Workflow validation | Actionlint passed; optional ShellCheck/Pyflakes executables unavailable |
 
 The initial stabilization passed both Windows and Android in [run 6](https://github.com/mr-akibbhai/TIMOZA/actions/runs/46202121982). Current hosted results: [TIMOZA validation on main](https://github.com/mr-akibbhai/TIMOZA/actions/workflows/ci.yml?query=branch%3Amain). The delivery response identifies the exact final pushed commit and Windows/Android job conclusions; this document does not substitute a local pass for a hosted run.
+
+[Run 8](https://github.com/mr-akibbhai/TIMOZA/actions/runs/46202744416) passed Android but recorded 25 desktop passes and one setup failure on Windows. The failure preceded the wake test body: account IPC was polled after the window URL appeared, before document loading was awaited. The Phase 1 launcher now waits for `domcontentloaded` before its existing account assertion. The assertion, five-second polling deadline, test timeout, feature behavior and production bounds code are unchanged. Cloud smoke, PWA, installer and packaged steps in that failed run were skipped; they are not counted as passing that run.
+
+After the readiness correction, both complete local desktop suites passed again (26 development and 26 packaged). The controlled delay check uses a separate fixture profile and does not modify application code or installed data.
 
 ## Builds, data and security
 

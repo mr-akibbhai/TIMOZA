@@ -13,6 +13,7 @@ const launch = async (hidden = false) => {
   });
   await expect.poll(() => app.windows().some((w) => w.url().startsWith("file:") && !w.url().includes("#"))).toBe(true);
   dashboard = app.windows().find((w) => w.url().startsWith("file:") && !w.url().includes("#"))!;
+  await dashboard.waitForLoadState("domcontentloaded");
   await expect.poll(() => dashboard.evaluate(() => window.timoza!.currentAccount())).toBeTruthy();
   expect(await app.evaluate(({ app }) => app.getPath("userData"))).toBe(userData);
 };
