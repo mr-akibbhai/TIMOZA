@@ -10,7 +10,7 @@ Free requirements: JDK 21, Android SDK Platform 36/Build Tools 36.0.0, Node 24 a
 
 Run `powershell -NoProfile -File scripts/android.ps1 debug` from the repository. It builds the shared web application, copies it into the native project and builds a **debug** APK. Install the result with `adb install -r release/android/TIMOZA-1.2.0-debug.apk` only on your own test device/emulator. Android's generated debug signing key is for development and is never a production release identity. No debug APK is published as a release APK.
 
-`scripts/android.ps1 test` runs native JVM tests; `lint` runs Android lint. Instrumented tests require a disposable emulator: run `apps/android/gradlew.bat connectedDebugAndroidTest` with its SDK/JDK configured. Do not clear a physical user's app data to run tests.
+`scripts/android.ps1 test` runs native JVM tests; `lint` runs Android lint. Instrumented tests require a disposable emulator: run `apps/android/gradlew.bat :app:connectedDebugAndroidTest` with its SDK/JDK configured. Scope instrumentation to the app; unqualified aggregate tasks also build third-party library test applications. Do not clear a physical user's app data to run tests.
 
 ## Account, reminders and Home Screen Widget
 

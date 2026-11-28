@@ -4,6 +4,9 @@
 Var TimozaShortcutCheckbox
 Var TimozaShortcutChoice
 
+!macro customPageAfterChangeDir
+  Page custom TimozaShortcutPage TimozaShortcutPageLeave
+
 Function TimozaShortcutPage
   !insertmacro MUI_HEADER_TEXT "Shortcut options" "Choose how to open Timoza Desktop."
   nsDialogs::Create 1018
@@ -21,8 +24,6 @@ Function TimozaShortcutPageLeave
   ${NSD_GetState} $TimozaShortcutCheckbox $TimozaShortcutChoice
 FunctionEnd
 
-!macro customPageAfterChangeDir
-  Page custom TimozaShortcutPage TimozaShortcutPageLeave
 !macroend
 
 !macro customInstall

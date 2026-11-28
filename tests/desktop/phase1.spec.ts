@@ -86,9 +86,15 @@ test("open notes and manually resized Mini survive hidden restart without changi
     w.setBounds({ x: 90, y: 100, width: 490, height: 530 });
     return w.getBounds();
   }, task.id);
-  const mini = await app.evaluate(({ BrowserWindow }) => {
+  const mini = await app.evaluate(({ BrowserWindow, screen }) => {
+    const area = screen.getPrimaryDisplay().workArea;
     const w = BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes("#widget"))!;
-    w.setBounds({ x: 600, y: 80, width: 430, height: 510 });
+    w.setBounds({
+      x: area.x + 40,
+      y: area.y + 80,
+      width: 430,
+      height: 510,
+    });
     return w.getBounds();
   });
   await dashboard.evaluate(() => window.timoza!.preferences({ expanded: false, alwaysOnTop: true, opacity: 0.9, startup: false }));
