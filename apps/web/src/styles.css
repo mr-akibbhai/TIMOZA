@@ -3529,3 +3529,5 @@ button .lucide {
     font-size: 11px;
   }
 }
+/* Capacitor's native SystemBars supplies these insets on edge-to-edge Android. */
+.timoza-android body { padding: var(--safe-area-inset-top, 0px) var(--safe-area-inset-right, 0px) var(--safe-area-inset-bottom, 0px) var(--safe-area-inset-left, 0px); }

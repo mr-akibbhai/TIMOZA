@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { useApp } from "./context";
+import { DesktopNoteButton } from "./DesktopNoteButton";
 export function TaskRow({
   task,
   compact = false,
@@ -142,6 +143,7 @@ export function TaskRow({
           </div>
         </details>
       )}
+      <DesktopNoteButton task={task} />
     </div>
   );
 }

@@ -1,5 +1,11 @@
 # TIMOZA validation and delivery status
 
+For the current coordinated 1.2.0 delivery, use [Product completion](PRODUCT-COMPLETION.md). Records below and the Phase 1/1.1 reports are historical evidence, not assumptions about the current checkout or a claim of live account acceptance.
+
+Current local 1.1.0 multi-task notes candidate: see [implementation, preservation, tests and acceptance](MULTI-TASK-NOTES.md). This extends the uncommitted Windows Phase 1 work; it is not a production deployment or a live-authentication acceptance claim.
+
+**Baseline record:** this document records the earlier delivered implementation. The subsequent uncommitted Windows Desktop 1.0.1 changes, current local test results and installer acceptance are documented in [Windows Phase 1](WINDOWS-PHASE-1.md). No commit, push, release, deployment or backend change is authorized as part of that local phase.
+
 Updated **28 November 2026, Asia/Dhaka**. The sticky-desk application is implemented, built and locally tested. MCP OAuth works and the approved sticky-desk migration is now applied and verified live. Full live acceptance still awaits the user's own registration/email and authenticated cross-client tests. No account or outbound Auth email was created on the user's behalf.
 
 ## Implemented product

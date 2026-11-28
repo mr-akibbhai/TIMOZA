@@ -1,16 +1,19 @@
 {
   "name": "timoza",
-  "version": "1.0.0",
+  "version": "1.2.0",
   "private": true,
   "type": "module",
   "packageManager": "pnpm@11.25.0",
   "scripts": {
     "dev": "vite --config apps/web/vite.config.ts --host 127.0.0.1",
     "build": "tsc --noEmit && pnpm build:web && node scripts/build-desktop.mjs",
-    "build:web": "vite build --config apps/web/vite.config.ts && node scripts/prepare-pwa.mjs",
+    "build:web": "vite build --config apps/web/vite.config.ts && node scripts/write-version.mjs && node scripts/prepare-pwa.mjs",
     "build:desktop": "node scripts/build-desktop.mjs",
     "desktop": "electron apps/desktop",
     "dist:win": "electron-builder --config apps/desktop/electron-builder.yml --win nsis --x64 --publish never",
+    "dist:portable": "electron-builder --config apps/desktop/electron-builder.yml --win portable --x64 --publish never -c.win.artifactName=TIMOZA-Portable-${version}.exe",
+    "android:debug": "powershell -NoProfile -File scripts/android.ps1 debug",
+    "android:test": "powershell -NoProfile -File scripts/android.ps1 test",
     "typecheck": "tsc --noEmit",
     "lint": "tsc --noEmit --noUnusedLocals --noUnusedParameters",
     "test": "vitest run",
@@ -21,6 +24,10 @@
     "test:cloud-smoke": "node scripts/test-cloud-smoke.mjs"
   },
   "dependencies": {
+    "@capacitor/android": "8.6.3",
+    "@capacitor/app": "8.1.2",
+    "@capacitor/core": "8.6.3",
+    "@capacitor/local-notifications": "8.3.1",
     "@hookform/resolvers": "^5.2.2",
     "@js-temporal/polyfill": "^0.5.1",
     "@radix-ui/react-dialog": "^1.1.15",
@@ -41,6 +48,7 @@
     "zustand": "^5.0.8"
   },
   "devDependencies": {
+    "@capacitor/cli": "8.6.3",
     "@electric-sql/pglite": "^0.3.14",
     "@playwright/test": "^1.56.1",
     "@tailwindcss/vite": "^4.1.17",

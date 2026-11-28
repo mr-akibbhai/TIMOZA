@@ -7,7 +7,6 @@ import {
 } from "react";
 import {
   Check,
-  ExternalLink,
   Grip,
   GripHorizontal,
   Maximize2,
@@ -22,8 +21,9 @@ import { Button, Countdown, Modal } from "@timoza/ui";
 import { formatDate } from "@timoza/utils";
 import { useApp } from "./context";
 import { PageHeading } from "./components";
-import { useUI } from "./state";
 import "./sticky-desk.css";
+import { DesktopNoteButton } from "./DesktopNoteButton";
+import { NoteLibrary } from "./NoteLibrary";
 
 const modes = ["compact", "normal", "expanded"] as const;
 const colors = ["mint", "violet", "blue", "rose", "amber"] as const;
@@ -166,7 +166,16 @@ export function StickyTask({
   const [localChecks, setLocalChecks] = useState<Record<string, boolean>>({});
   const [pinned, setPinned] = useState(card?.alwaysOnTop ?? false);
   useEffect(() => setLocalChecks({}), [task.version]);
-  useEffect(() => setPinned(card?.alwaysOnTop ?? false), [card?.alwaysOnTop]);
+  useEffect(() => {
+    if (!floating || !window.timoza) { setPinned(card?.alwaysOnTop ?? false); return; }
+    let mounted = true;
+    const refresh = () => void window.timoza!.noteState(snapshot.userId, task.id)
+      .then((state) => { if (mounted) setPinned(state.alwaysOnTop); })
+      .catch(() => {});
+    refresh();
+    const unsubscribe = window.timoza!.onChange(refresh);
+    return () => { mounted = false; unsubscribe(); };
+  }, [floating, snapshot.userId, task.id, card?.alwaysOnTop]);
   const layout = card?.layout ?? defaultNoteLayout;
   const patch = (patch: {
     layout?: Partial<NoteLayout>;
@@ -179,14 +188,6 @@ export function StickyTask({
     (w) => w.id === card?.workspaceId,
   );
   const visible = geometry.visual;
-  async function float() {
-    if (!window.timoza) return;
-    try {
-      await window.timoza.note("open", snapshot.userId, task.id);
-    } catch (e) {
-      useUI.getState().notify(e instanceof Error ? e.message : String(e));
-    }
-  }
   if (task.deletedAt) return null;
   return (
     <article
@@ -222,6 +223,21 @@ export function StickyTask({
         >
           {task.title}
         </button>
+        {floating && window.timoza && (
+          <label className="pin-control" title="Keep this note above other windows">
+            <input
+              type="checkbox"
+              checked={pinned}
+              onChange={(e) => {
+                const top = e.target.checked;
+                setPinned(top);
+                void window.timoza!.note("topmost", snapshot.userId, task.id, top)
+                  .catch(() => setPinned(!top));
+              }}
+            />
+            On top
+          </label>
+        )}
         <button
           className="note-icon"
           aria-label={`${visible.minimized ? "Restore" : "Minimize"} note ${task.title}`}
@@ -247,6 +263,13 @@ export function StickyTask({
           <p className="sticky-preview" title={task.description}>
             {task.description || "Add a description or syllabus…"}
           </p>
+          {floating && (
+            <time className="native-note-deadline" dateTime={task.deadline}>
+              Deadline · {formatDate(task.deadline, settings.timezone, {
+                dateStyle: settings.dateFormat, timeStyle: "short", hour12: !settings.hour24,
+              })}
+            </time>
+          )}
           <div className="sticky-note-controls">
             <ModeControl
               label={`Display mode for ${task.title}`}
@@ -283,36 +306,7 @@ export function StickyTask({
                 ))}
               </select>
             )}
-            {window.timoza && !floating && (
-              <button
-                className="note-icon"
-                aria-label={`Float note ${task.title}`}
-                onClick={() => void float()}
-              >
-                <ExternalLink size={16} />
-              </button>
-            )}
-            {floating && (
-              <label className="pin-control">
-                <input
-                  type="checkbox"
-                  checked={pinned}
-                  onChange={(e) => {
-                    setPinned(e.target.checked);
-                    patch({ alwaysOnTop: e.target.checked });
-                    safely(
-                      window.timoza!.note(
-                        "topmost",
-                        snapshot.userId,
-                        task.id,
-                        e.target.checked,
-                      ),
-                    );
-                  }}
-                />
-                On top
-              </label>
-            )}
+            {!floating && <DesktopNoteButton task={task} />}
           </div>
           <div
             className="sticky-note-content"
@@ -638,6 +632,7 @@ export function StickyDesk() {
           New workspace
         </Button>
       </PageHeading>
+      <NoteLibrary />
       <div className="desk-toolbar">
         <div className="desk-tabs" role="group" aria-label="Switch workspace">
           <button

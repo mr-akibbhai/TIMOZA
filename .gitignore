@@ -22,3 +22,13 @@ artifacts/
 .sites-runtime/
 supabase/.temp/
 .openai/
+apps/android/.gradle/
+apps/android/local.properties
+apps/android/app/src/main/assets/public/
+apps/android/app/src/main/assets/capacitor*.json
+apps/android/capacitor-cordova-android-plugins/
+*.jks
+*.keystore
+*.pfx
+keystore.properties
+.release-secrets/

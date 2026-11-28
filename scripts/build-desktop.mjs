@@ -1,6 +1,8 @@
 import { build } from "esbuild";
-import { mkdir, cp } from "node:fs/promises";
+import { mkdir, cp, lstat, rm } from "node:fs/promises";
 import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
+import { relative } from "node:path";
 const require = createRequire(import.meta.url);
 await mkdir("apps/desktop/build", { recursive: true });
 await build({
@@ -23,7 +25,16 @@ await build({
   external: ["electron"],
   tsconfig: "tsconfig.json",
 });
-await cp("apps/web/dist", "apps/desktop/build/renderer", { recursive: true });
+const repository = fileURLToPath(new URL("../", import.meta.url));
+const renderer = fileURLToPath(new URL("../apps/desktop/build/renderer", import.meta.url));
+if (relative(repository, renderer).replaceAll("\\", "/") !== "apps/desktop/build/renderer")
+  throw Error("Refusing to clean outside the generated desktop renderer");
+const priorRenderer = await lstat(renderer).catch((e) => {
+  if (e.code !== "ENOENT") throw e;
+});
+if (priorRenderer?.isSymbolicLink()) throw Error("Generated renderer must not be a link");
+await rm(renderer, { recursive: true, force: true });
+await cp("apps/web/dist", renderer, { recursive: true });
 await cp(
   require.resolve("sql.js/dist/sql-wasm.js"),
   "apps/desktop/build/sql-wasm.cjs",

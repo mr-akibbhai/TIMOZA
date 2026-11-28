@@ -1,4 +1,5 @@
 import type { Snapshot, Reminder, Repository } from "@timoza/types";
+import { Capacitor } from '@capacitor/core';
 export function dueReminders(s: Snapshot, now = Date.now()): Reminder[] {
   return s.data.reminders.filter((r) => {
     const task = s.data.tasks.find((t) => t.id === r.taskId);
@@ -13,13 +14,17 @@ export function dueReminders(s: Snapshot, now = Date.now()): Reminder[] {
   });
 }
 export async function requestPermission() {
+  if (Capacitor.isNativePlatform()) {
+    const { LocalNotifications } = await import('@capacitor/local-notifications');
+    return (await LocalNotifications.requestPermissions()).display === 'granted' ? 'granted' : 'denied';
+  }
   if (!("Notification" in window))
     throw Error("This browser does not support notifications");
   return Notification.requestPermission();
 }
 export async function deliverBrowserReminders(repository: Repository) {
   if (
-    window.timoza ||
+    window.timoza || Capacitor.isNativePlatform() ||
     !("Notification" in window) ||
     Notification.permission !== "granted"
   )

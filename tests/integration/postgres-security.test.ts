@@ -56,6 +56,21 @@ afterAll(async () => {
   await pg.close();
 });
 describe("actual PostgreSQL migration and authorization", () => {
+  it("accepts optional immutable history snapshots using the existing JSONB schema", async () => {
+    await pg.exec("begin");
+    try {
+    let state = applyCommand(emptySnapshot(A), { type: "workspace", name: "History context fixture" });
+    const workspaceId = state.data.workspaces[0].id;
+    state = applyCommand(state, { type: "createTask", workspaceId, input: { ...input, description: "Original retained description" } });
+    for (const op of state.operations) await push(op);
+    const op = state.operations.find((o) => o.entity === "task_events")!;
+    const row = await pg.query<{ payload: { context: { workspaceId: string; description: string } } }>("select payload from task_events where id=$1", [op.recordId]);
+    expect(row.rows[0].payload.context).toMatchObject({ workspaceId, description: "Original retained description" });
+    const changed = structuredClone(op); changed.id = v4(); changed.baseVersion = 1;
+    expect((await push(changed)).conflict).toBe(true);
+    expect((await pg.query("select count(*)::int as n from task_events where id=$1", [op.recordId])).rows[0]).toEqual({ n: 1 });
+    } finally { await pg.exec("rollback"); }
+  });
   it("isolates sticky workspaces, denies direct writes and rejects cross-owner assignments", async () => {
     let state = applyCommand(a, {
       type: "workspace",

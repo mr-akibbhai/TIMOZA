@@ -1,0 +1,8 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="task_widget_description">A selected TIMOZA task with a native deadline countdown.</string>
+    <string name="app_name">TIMOZA</string>
+    <string name="title_activity_main">TIMOZA</string>
+    <string name="package_name">com.timoza.app</string>
+    <string name="custom_url_scheme">com.timoza.app</string>
+</resources>

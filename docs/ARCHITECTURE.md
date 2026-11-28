@@ -1,5 +1,17 @@
 # Architecture
 
+The 1.2.0 candidate extends this model with native multi-task workspace windows, Android integrations and signed-update preparation. See [product completion](PRODUCT-COMPLETION.md) for executed validation versus outstanding acceptance.
+
+## Platform extensions
+
+Existing `workspaces` represent multi-task notes and `task_cards.workspaceId` represents membership. No additional cloud table or migration is required. History optionally captures immutable task/note context; hide/restore preferences remain device-local and account-scoped. Archive moves task cards and retains note/task/event records. Native window state is kept separately from cloud task geometry.
+
+Windows dashboard Auth controls auxiliary-window restoration. A note renderer cannot initialize an account or execute global sync/restore commands. The updater runs in main with a fixed TIMOZA GitHub origin, stable-version checks, pinned Ed25519 metadata, bounded verified downloads and explicit installation confirmation. Build output is self-contained; redundant root `node_modules` are excluded from desktop packages.
+
+Android bundles the same React UI in Capacitor, using the existing IndexedDB repository/outbox. Kotlin projects only the active account's task IDs/titles/deadline milliseconds into private widget preferences. Native RemoteViews/Chronometer handle display; account changes invalidate stale projection/selection, while restoring the same account retains its selection. Native local notifications are reconciled on task changes/resume. Native document-picker exports reuse shared backup/CSV validation. No native service-role credential or independent background cloud sync is introduced.
+
+Production web builds emit public `version.json` source/version metadata for independent deployment checks. GitHub candidate workflows are manually triggered and do not publish releases. Public binary signing/publication and emulator acceptance are deferred by the owner.
+
 ## Domain and lifecycle
 
 `packages/types` defines validated shared models. Tasks store an absolute ISO UTC deadline and a separate IANA timezone. Only `open`, `completed` and `cancelled` are stored lifecycle values; upcoming, due soon (within 24 hours) and overdue are derived from the clock. Completion timestamps and activity events are written in the same local transaction as the task change. Deletion is a tombstone, and archiving is separate from completion. No maintenance operation removes historical records.

@@ -12,7 +12,8 @@ export interface AppContextValue {
   now: number;
   settings: Settings;
   execute: (c: Command) => Promise<void>;
-  edit: (task?: Task, date?: string, workspaceId?: string | null) => void;
+  edit: (task?: Task, date?: string, workspaceId?: string | null, focus?: "deadline" | "description") => void;
+  createNote: (name?: string) => Promise<string>;
   confirm: (title: string, body: string, action: () => Promise<void>) => void;
   sync: () => Promise<void>;
   syncing: boolean;

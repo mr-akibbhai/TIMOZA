@@ -179,6 +179,7 @@ test("pointer drags and resizes only the targeted note", async ({ page }) => {
   const panel = await workspace(page),
     first = await task(page, panel, "Drag this note");
   const other = await task(page, panel, "Leave this note");
+  await first.getByRole("button", { name: "Move note Drag this note", exact: true }).scrollIntoViewIfNeeded();
   const box = await first
     .getByRole("button", { name: "Move note Drag this note", exact: true })
     .boundingBox();

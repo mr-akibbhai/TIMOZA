@@ -3,6 +3,7 @@ import { Cloud } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { EmailAction } from "./auth-actions";
 import { cloud } from "./cloud";
+import { authRedirect } from "./native";
 export function Auth({
   close,
   recovery = false,
@@ -40,10 +41,7 @@ export function Auth({
         else close();
         return;
       }
-      const redirect =
-        location.protocol === "file:"
-          ? undefined
-          : location.origin + location.pathname;
+      const redirect = authRedirect();
       const result =
         mode === "register"
           ? await cloud.auth.signUp({

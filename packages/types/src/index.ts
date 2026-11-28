@@ -141,6 +141,15 @@ export const eventSchema = baseSchema.extend({
   ]),
   title: z.string().max(240),
   detail: z.string().max(10000),
+  context: z.object({
+    description: z.string().max(10000),
+    deadline: timestamp,
+    timezone: timezoneSchema,
+    status: z.enum(["open", "completed", "cancelled"]),
+    completedAt: timestamp.nullable(),
+    workspaceId: uuid.nullable(),
+    workspaceName: z.string().max(80).nullable(),
+  }).optional(),
 });
 export const noteSchema = baseSchema.extend({
   taskId: uuid.nullable(),
@@ -238,6 +247,7 @@ export interface Conflict {
 }
 export interface Snapshot {
   schemaVersion: 1;
+  hiddenHistoryIds?: string[];
   userId: string;
   revision: number;
   data: Data;
@@ -267,6 +277,8 @@ export type Command =
       alwaysOnTop?: boolean;
     }
   | { type: "checkItem"; taskId: string; itemId: string; done: boolean }
+  | { type: "archiveWorkspace"; id: string; destinationId: string | null }
+  | { type: "historyVisibility"; ids: string[]; hidden: boolean }
   | {
       type: "editTask";
       id: string;
@@ -315,6 +327,12 @@ export interface Repository {
   close?(): void;
 }
 export interface DesktopBridge {
+  update(action: 'status' | 'check' | 'download' | 'install'): Promise<DesktopUpdateState>;
+  readonly role: "dashboard" | "widget" | "note" | "workspace";
+  initializeAccount(userId: string | null): Promise<void>;
+  currentAccount(): Promise<string | null>;
+  onAccountChanged(fn: (userId: string | null) => void): () => void;
+  onClockChanged(fn: () => void): () => void;
   read(userId: string): Promise<Snapshot>;
   execute(userId: string, command: Command): Promise<Snapshot>;
   widget(
@@ -328,6 +346,18 @@ export interface DesktopBridge {
     alwaysOnTop?: boolean,
   ): Promise<void>;
   onChange(fn: () => void): () => void;
+  noteState(userId: string, taskId: string): Promise<{ alwaysOnTop: boolean }>;
+  workspaceWindow(action: "open" | "close" | "minimize", userId: string, workspaceId: string): Promise<void>;
+  workspacePreferences(userId: string, workspaceId: string, patch?: Partial<WorkspaceWindowPreferences>): Promise<WorkspaceWindowPreferences>;
+}
+export interface DesktopUpdateState {
+  status: 'idle' | 'current' | 'available' | 'downloaded' | 'blocked';
+  currentVersion: string; version?: string; notes?: string; message: string;
+}
+export interface WorkspaceWindowPreferences {
+  alwaysOnTop: boolean;
+  mode: "compact" | "normal" | "expanded";
+  scrollTop: number;
 }
 declare global {
   interface Window {

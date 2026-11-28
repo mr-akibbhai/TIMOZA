@@ -1,0 +1,76 @@
+name: TIMOZA release candidate (manual)
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: timoza-release-candidate
+  cancel-in-progress: false
+jobs:
+  windows:
+    if: github.ref == 'refs/heads/main'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: pnpm/action-setup@f40ffcd9367d9f12939873eb1018b921a783ffaa # v4
+        with:
+          version: 11.25.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: node node_modules/electron/install.js
+      - run: pnpm lint
+      - run: pnpm test --maxWorkers=2
+      - run: pnpm build
+        env:
+          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
+      - run: pnpm dist:win
+      - run: pnpm test:packaged
+      - run: pnpm dist:portable
+      - run: node scripts/prepare-release.mjs
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: timoza-windows-candidate-unsigned
+          retention-days: 14
+          path: |
+            release/TIMOZA-Setup-*.exe
+            release/TIMOZA-Portable-*.exe
+            release/*.sha256
+            release/SHA256SUMS.txt
+            release/timoza-update.json
+  android:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: pnpm/action-setup@f40ffcd9367d9f12939873eb1018b921a783ffaa # v4
+        with:
+          version: 11.25.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build:web
+        env:
+          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
+      - run: pnpm exec cap sync android
+      - run: bash apps/android/gradlew -p apps/android --no-daemon testDebugUnitTest lintDebug assembleDebug
+      - run: sha256sum apps/android/app/build/outputs/apk/debug/app-debug.apk > android-debug.sha256
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: timoza-android-candidate-debug
+          retention-days: 14
+          path: |
+            apps/android/app/build/outputs/apk/debug/app-debug.apk
+            android-debug.sha256
+  # Public binary releases are intentionally deferred by the owner.
+  # This workflow never creates a tag, GitHub Release or Vercel deployment.

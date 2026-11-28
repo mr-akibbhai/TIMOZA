@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { v4 } from "uuid";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -22,6 +22,7 @@ import {
 } from "@timoza/types";
 import { toLocalInput, fromLocalInput, formatDate } from "@timoza/utils";
 import { useApp } from "./context";
+import { DesktopNoteButton } from "./DesktopNoteButton";
 const formSchema = z.object({
   title: z.string().trim().min(1, "Give your task a title").max(240),
   description: z.string().max(10000),
@@ -36,11 +37,13 @@ export function TaskForm({
   task,
   date,
   workspaceId,
+  initialFocus,
   close,
 }: {
   task?: Task;
   date?: string;
   workspaceId?: string | null;
+  initialFocus?: "deadline" | "description";
   close: () => void;
 }) {
   const { snapshot, settings, execute, confirm } = useApp();
@@ -76,6 +79,7 @@ export function TaskForm({
   const {
     register,
     handleSubmit,
+    setFocus,
     formState: { errors, isSubmitting },
   } = useForm<Fields>({
     resolver: zodResolver(formSchema),
@@ -89,6 +93,11 @@ export function TaskForm({
       labels: task?.labels.join(", ") ?? "",
     },
   });
+  useEffect(() => {
+    if (!initialFocus) return;
+    const frame = requestAnimationFrame(() => setFocus(initialFocus));
+    return () => cancelAnimationFrame(frame);
+  }, [initialFocus, setFocus]);
   const submit = handleSubmit(async (values) => {
     try {
       setError("");
@@ -444,6 +453,7 @@ export function TaskForm({
       {task && (
         <div className="task-extra">
           <div className="row wrap">
+            <DesktopNoteButton task={task} />
             <Button
               variant="secondary"
               onClick={() =>

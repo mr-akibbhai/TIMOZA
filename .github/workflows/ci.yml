@@ -8,11 +8,11 @@ jobs:
   windows:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: pnpm/action-setup@f40ffcd9367d9f12939873eb1018b921a783ffaa
         with:
           version: 11.25.0
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: 24
           cache: pnpm
@@ -20,7 +20,8 @@ jobs:
       - run: node node_modules/electron/install.js
       - run: pnpm build
       - run: pnpm lint
-      - run: pnpm test
+      - run: pnpm test --maxWorkers=2
+      - run: pnpm audit --prod --audit-level high
       - run: pnpm exec playwright install chromium
       - run: pnpm test:e2e
       - run: pnpm test:desktop
@@ -28,3 +29,22 @@ jobs:
       - run: pnpm test:pwa
       - run: pnpm dist:win
       - run: pnpm test:packaged
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: pnpm/action-setup@f40ffcd9367d9f12939873eb1018b921a783ffaa
+        with:
+          version: 11.25.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24
+          cache: pnpm
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build:web
+      - run: pnpm exec cap sync android
+      - run: bash apps/android/gradlew -p apps/android --no-daemon testDebugUnitTest lintDebug assembleDebug

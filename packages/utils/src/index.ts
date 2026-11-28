@@ -1,4 +1,6 @@
 import { Temporal } from "@js-temporal/polyfill";
+let downloadAdapter: ((name: string, text: string, mime: string) => void) | undefined;
+export function setDownloadAdapter(adapter: (name: string, text: string, mime: string) => void) { downloadAdapter = adapter; }
 export const DEFAULT_TIMEZONE = "Asia/Dhaka";
 export function toLocalInput(iso: string, timezone = DEFAULT_TIMEZONE) {
   return Temporal.Instant.from(iso)
@@ -44,6 +46,7 @@ export function download(
   text: string,
   type = "application/json",
 ) {
+  if (downloadAdapter) { downloadAdapter(name, text, type); return; }
   const url = URL.createObjectURL(new Blob([text], { type }));
   const a = document.createElement("a");
   a.href = url;

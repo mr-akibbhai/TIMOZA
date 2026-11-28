@@ -2,7 +2,11 @@
 
 **Keep your time visible. Keep your progress moving.**
 
-A TypeScript sticky-note desk for the web and Windows. Independent workspaces contain movable, resizable task notes with compact/normal/expanded modes, scrolling descriptions, checklists and live countdowns. Local-first tasks, calendar, permanent activity history, recurrence, reminders, independent floating Electron notes and the Mini widget share the same durable sync model.
+A TypeScript productivity workspace for **Timoza Web**, **Timoza Desktop** and Android, with **Timoza Mini** widgets. Named sticky notes hold multiple tasks with independent deadlines/countdowns. Web/Android IndexedDB and Desktop SQLite share a durable, conflict-aware Supabase synchronization model.
+
+The current 1.2.0 candidate adds Android/Kotlin integration, native reminders/widgets, verified-update preparation and release-candidate workflows. Public binary releases and production signing are deferred by the owner. Build, test, deployment and live-account acceptance are reported separately in [product completion](docs/PRODUCT-COMPLETION.md).
+
+Guides: [features](docs/FEATURES.md), [Windows installation](docs/WINDOWS.md), [Android](docs/ANDROID.md), [accounts](docs/ACCOUNT-GUIDE.md), [updates/recovery](docs/UPDATES.md), [troubleshooting](docs/TROUBLESHOOTING.md) and [privacy](docs/PRIVACY.md).
 
 See [sticky desk controls and persistence](docs/STICKY-DESK.md) and [current delivery status](docs/VALIDATION.md).
 
@@ -30,7 +34,9 @@ Build the Windows installer:
 pnpm dist:win
 ```
 
-The installer is written to `release/TIMOZA-Setup-1.0.0.exe`. It is unsigned unless a signing identity is supplied to electron-builder. Neither running a build nor launching the app installs it into Windows.
+The installer is written to `release/TIMOZA-Setup-<version>.exe`. `pnpm dist:portable` creates the portable candidate. These local Windows candidates are unsigned; neither a build nor a normal app launch installs them. Production update authenticity requires the owner's pinned signing key. See [update status](docs/UPDATES.md).
+
+For Android, run `pnpm android:debug` with JDK 21 and SDK Platform 36 configured. It builds a bundled debug APK with native Kotlin widgets/reminders. Release APK generation is blocked until the owner configures signing locally. Debug APKs are not public release artifacts.
 
 ## Cloud configuration
 
@@ -65,7 +71,7 @@ Local and signed-in workspaces are isolated. Signing in opens that account's clo
 - Persisted native reminder scheduler with resume recovery; browser reminders while open; optional server-driven Web Push infrastructure.
 - Revisioned PWA app-shell cache, install icons, and offline data.
 
-**Configuration and verification are distinct from implementation.** The dedicated hosted schema and RLS acceptance are verified. Live registration, email verification/recovery and signed-in multi-device transport await the user's own account acceptance. Production SMTP, closed-browser push and Vercel publication remain separate external/deployment gates. Read [validation status](docs/VALIDATION.md) for executed checks and remaining work.
+**Configuration and verification are distinct from implementation.** Live account/email and authenticated multi-device acceptance require the owner's own accounts. The verified production domain is [timoza.vercel.app](https://timoza.vercel.app/); exact deployed-source verification and current acceptance status are in [product completion](docs/PRODUCT-COMPLETION.md). Production SMTP, closed-browser cloud refresh, signing and public binary publication remain separate gates.
 
 ## Commands
 

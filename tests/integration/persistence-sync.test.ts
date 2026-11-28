@@ -51,6 +51,17 @@ class TestCloud implements CloudTransport {
   }
 }
 describe("local repository integration", () => {
+  it("persists hidden history per account without erasing history or adding sync operations", async () => {
+    const name = v4(), a = repo(name);
+    await a.execute({ type: "createTask", input });
+    const before = await a.read(), ids = before.data.task_events.map((e) => e.id);
+    await a.execute({ type: "historyVisibility", ids, hidden: true }); a.close();
+    const reopened = repo(name), hidden = await reopened.read();
+    expect(hidden.hiddenHistoryIds).toEqual(ids);
+    expect(hidden.data).toEqual(before.data); expect(hidden.operations).toEqual(before.operations);
+    const other = new BrowserRepository(v4(), name); open.push(other);
+    expect((await other.read()).hiddenHistoryIds).toEqual([]);
+  });
   it("survives close/reopen and keeps the sync queue", async () => {
     const name = v4(),
       a = repo(name);
@@ -83,6 +94,50 @@ describe("local repository integration", () => {
   });
 });
 describe("sync orchestration integration with simulated transport", () => {
+  it("syncs offline task lists across two clients without duplicates or sharing local history visibility", async () => {
+    const cloud = new TestCloud(), a = repo(), b = repo();
+    await a.execute({ type: "workspace", name: "Study" });
+    await a.execute({ type: "workspace", name: "Personal" });
+    const [study, personal] = (await a.read()).data.workspaces;
+    await a.execute({ type: "createTask", input, workspaceId: study.id });
+    await new SyncEngine(a, cloud).sync(); await new SyncEngine(b, cloud).sync();
+    cloud.fail = true;
+    await a.execute({ type: "createTask", input: { ...input, title: "Offline A" }, workspaceId: study.id });
+    await b.execute({ type: "createTask", input: { ...input, title: "Offline B" }, workspaceId: personal.id });
+    await expect(new SyncEngine(a, cloud).sync()).rejects.toThrow("Offline");
+    expect((await a.read()).operations.length).toBeGreaterThan(0);
+    const ids = (await a.read()).data.task_events.map((e) => e.id);
+    await a.execute({ type: "historyVisibility", ids, hidden: true });
+    cloud.fail = false;
+    await new SyncEngine(a, cloud).sync(); await new SyncEngine(b, cloud).sync(); await new SyncEngine(a, cloud).sync();
+    const sa = await a.read(), sb = await b.read();
+    expect(new Set(sa.data.tasks.map((t) => t.id)).size).toBe(3);
+    expect(sa.data.tasks.map((t) => t.id).sort()).toEqual(sb.data.tasks.map((t) => t.id).sort());
+    expect(sa.data.task_cards).toHaveLength(3);
+    expect(sa.hiddenHistoryIds).toEqual(ids); expect(sb.hiddenHistoryIds).toEqual([]);
+    expect(sa.data.task_events.every((e) => !!e.context)).toBe(true);
+    expect(sa.operations).toHaveLength(0);
+  });
+  it("keeps both move destinations on conflict and preserves task IDs/history through resolution", async () => {
+    const cloud = new TestCloud(), a = repo(), b = repo();
+    await a.execute({ type: "workspace", name: "Study" });
+    await a.execute({ type: "workspace", name: "Personal" });
+    const [study, personal] = (await a.read()).data.workspaces;
+    await a.execute({ type: "createTask", input, workspaceId: study.id });
+    await new SyncEngine(a, cloud).sync(); await new SyncEngine(b, cloud).sync();
+    const original = (await a.read()).data.tasks[0];
+    await a.execute({ type: "taskCard", taskId: original.id, workspaceId: personal.id });
+    await b.execute({ type: "taskCard", taskId: original.id, workspaceId: null });
+    await new SyncEngine(a, cloud).sync(); await new SyncEngine(b, cloud).sync();
+    const draft = await b.read(), conflict = draft.conflicts.find((c) => c.entity === "task_cards")!;
+    expect(conflict.local).toMatchObject({ workspaceId: null });
+    expect(conflict.remote).toMatchObject({ workspaceId: personal.id });
+    expect(draft.data.tasks[0].id).toBe(original.id);
+    await b.execute({ type: "resolve", id: conflict.id, choice: "local" });
+    await new SyncEngine(b, cloud).sync(); await new SyncEngine(a, cloud).sync();
+    expect((await a.read()).data.task_cards[0].workspaceId).toBeNull();
+    expect((await a.read()).data.task_events.find((e) => e.kind === "created")?.context?.workspaceId).toBe(study.id);
+  });
   it("persists independent workspace layouts across restarts and detects two-client layout conflicts", async () => {
     const cloud = new TestCloud(),
       a = repo(),

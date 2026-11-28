@@ -41,7 +41,8 @@ export const useUI = create<{
   toast: null,
   setPage: (page) => {
     set({ page, sidebar: false });
-    if (location.hash !== "#widget") history.replaceState(null, "", `#${page}`);
+    if (!window.timoza || window.timoza.role === "dashboard")
+      history.replaceState(null, "", `#${page}`);
   },
   setSearch: (search) => set({ search }),
   setSidebar: (sidebar) => set({ sidebar }),

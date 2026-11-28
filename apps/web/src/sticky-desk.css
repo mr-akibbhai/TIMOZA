@@ -375,6 +375,55 @@
 .floating-task .sticky-title {
   -webkit-app-region: no-drag;
 }
+.floating-task .pin-control {
+  -webkit-app-region: no-drag;
+  white-space: nowrap;
+  flex-shrink: 0;
+  padding: 0.25rem;
+}
+.native-note-deadline {
+  display: block;
+  margin: 0 0.8rem 0.4rem;
+  font-size: 0.78rem;
+  color: var(--text);
+  flex-shrink: 0;
+}
+.floating-task.compact .sticky-preview {
+  display: none;
+}
+.floating-task.compact .sticky-task-header {
+  padding-top: 0.3rem;
+}
+.floating-task.compact .sticky-title {
+  -webkit-line-clamp: 1;
+}
+.floating-task.compact .sticky-note-controls {
+  margin-bottom: 0.2rem;
+}
+.floating-task.compact .sticky-note-controls select {
+  height: 28px;
+  min-height: 28px;
+  padding-block: 0.1rem;
+}
+.floating-task.compact .sticky-note-content {
+  display: none;
+}
+body:has(.floating-note-route) {
+  min-width: 0;
+}
+.floating-task.compact .sticky-task-footer {
+  padding: 0.3rem 0.6rem;
+}
+.floating-task .sticky-task-footer {
+  flex-wrap: wrap;
+}
+.task-row:has(.show-on-desktop) {
+  flex-wrap: wrap;
+  padding-block: 0.5rem;
+}
+.show-on-desktop {
+  flex-shrink: 0;
+}
 .desk-workspace:focus-within {
   z-index: 2;
 }

@@ -3,6 +3,8 @@ import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import "./readability.css";
 import "./styles.css";
+import { isAndroid, installNativeLifecycle } from "./native";
+void installNativeLifecycle().catch(() => console.error('Native lifecycle initialization failed'));
 const client = new QueryClient({
   defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: true } },
 });
@@ -13,6 +15,7 @@ createRoot(document.getElementById("root")!).render(
 );
 if (
   import.meta.env.PROD &&
+  !isAndroid &&
   location.protocol !== "file:" &&
   "serviceWorker" in navigator
 )

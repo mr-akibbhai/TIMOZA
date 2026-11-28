@@ -36,6 +36,7 @@ export const defaultNoteLayout = {
 export function normalizeSnapshot(s: Snapshot): Snapshot {
   return {
     ...s,
+    hiddenHistoryIds: z.array(z.uuid()).safeParse(s.hiddenHistoryIds).data ?? [],
     data: {
       ...s.data,
       workspaces: s.data.workspaces ?? [],
@@ -53,6 +54,7 @@ export function emptySnapshot(
   ) as unknown as Snapshot["data"];
   const s: Snapshot = {
     schemaVersion: 1,
+    hiddenHistoryIds: [],
     userId,
     revision: 0,
     data,
@@ -152,6 +154,8 @@ function event(
   detail: string,
   now: string,
 ) {
+  const workspaceId = s.data.task_cards.find((c) => c.taskId === task.id)?.workspaceId ?? null;
+  const workspace = s.data.workspaces.find((w) => w.id === workspaceId);
   save(
     s,
     "task_events",
@@ -165,6 +169,15 @@ function event(
       title: task.title,
       kind,
       detail,
+      context: {
+        description: task.description,
+        deadline: task.deadline,
+        timezone: task.timezone,
+        status: task.status,
+        completedAt: task.completedAt,
+        workspaceId,
+        workspaceName: workspace?.name ?? null,
+      },
     },
     now,
   );
@@ -242,11 +255,25 @@ function reminders(s: Snapshot, task: Task, now: string) {
     }
   }
 }
+function seriesWorkspace(s: Snapshot, seriesId: string) {
+  const ids = new Set(s.data.tasks.filter((t) => t.seriesId === seriesId).map((t) => t.id));
+  const available = new Set(s.data.workspaces.filter((w) => !w.layout.closed).map((w) => w.id));
+  const counts = new Map<string, number>();
+  for (const card of s.data.task_cards) {
+    if (!ids.has(card.taskId)) continue;
+    const key = card.workspaceId && available.has(card.workspaceId) ? card.workspaceId : "";
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  // A single moved occurrence must not move the rest of a series. UUID tie-break
+  // keeps future assignment deterministic across differently ordered clients.
+  return [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0]?.[0] || null;
+}
 function addTask(
   s: Snapshot,
   input: TaskInput,
   now: string,
   extra: Partial<Task> = {},
+  workspaceId?: string | null,
 ) {
   input = taskInputSchema.parse(input);
   if (
@@ -275,9 +302,10 @@ function addTask(
     },
     now,
   ) as Task;
+  const inherited = extra.seriesId ? seriesWorkspace(s, extra.seriesId) : null;
+  saveCard(s, task.id, { workspaceId: workspaceId === undefined ? inherited : workspaceId }, now);
   event(s, task, "created", "Task created", now);
   reminders(s, task, now);
-  saveCard(s, task.id, {}, now);
   return task;
 }
 function saveCard(
@@ -303,6 +331,8 @@ function saveCard(
   const count = s.data.task_cards.filter(
     (c) => c.workspaceId === workspaceId && c.taskId !== taskId,
   ).length;
+  // The list can hold more tasks than the legacy canvas has vertical space.
+  const automaticPosition = { x: (count % 2) * 340, y: Math.min(19800, Math.floor(count / 2) * 300) };
   const base = prior ?? {
     id: taskId,
     taskId,
@@ -313,14 +343,13 @@ function saveCard(
     workspaceId,
     layout: {
       ...defaultNoteLayout,
-      x: (count % 2) * 340,
-      y: Math.floor(count / 2) * 300,
+      ...automaticPosition,
     },
     alwaysOnTop: false,
   };
   const position =
     prior && prior.workspaceId !== workspaceId && !patch.layout
-      ? { x: (count % 2) * 340, y: Math.floor(count / 2) * 300 }
+      ? automaticPosition
       : {};
   return save(
     s,
@@ -334,7 +363,7 @@ function saveCard(
     now,
   );
 }
-function generate(s: Snapshot, series: RecurringSeries, now: string) {
+function generate(s: Snapshot, series: RecurringSeries, now: string, workspaceId?: string | null) {
   const until = new Date(Date.parse(now) + 90 * 86400000).toISOString();
   const items = occurrences(series, until);
   for (const o of items) {
@@ -343,7 +372,7 @@ function generate(s: Snapshot, series: RecurringSeries, now: string) {
         id: o.id,
         seriesId: series.id,
         occurrenceKey: o.key,
-      });
+      }, workspaceId);
   }
   const last = items.at(-1)?.key;
   if (last && last !== series.generatedThrough)
@@ -475,9 +504,37 @@ export function applyCommand(original: Snapshot, command: Command): Snapshot {
       );
       break;
     }
-    case "taskCard":
+    case "taskCard": {
+      const before = s.data.task_cards.find((c) => c.taskId === command.taskId)?.workspaceId ?? null;
       saveCard(s, command.taskId, command, now);
+      if (command.workspaceId !== undefined && command.workspaceId !== before) {
+        const name = (id: string | null) => s.data.workspaces.find((w) => w.id === id)?.name ?? "Inbox";
+        event(s, taskById(s, command.taskId), "updated", `Moved from ${name(before)} to ${name(command.workspaceId)}`, now);
+      }
       break;
+    }
+    case "archiveWorkspace": {
+      const workspace = s.data.workspaces.find((w) => w.id === command.id);
+      if (!workspace) throw Error("Workspace not found");
+      if (command.destinationId === command.id) throw Error("Choose a different destination");
+      if (command.destinationId && !s.data.workspaces.some((w) => w.id === command.destinationId && !w.layout.closed))
+        throw Error("Destination note not found");
+      for (const card of s.data.task_cards.filter((c) => c.workspaceId === workspace.id)) {
+        saveCard(s, card.taskId, { workspaceId: command.destinationId }, now);
+        event(s, taskById(s, card.taskId), "updated", `Moved from ${workspace.name} before archiving note`, now);
+      }
+      if (!workspace.layout.closed)
+        save(s, "workspaces", { ...workspace, layout: { ...workspace.layout, closed: true } }, now);
+      break;
+    }
+    case "historyVisibility": {
+      const known = new Set(s.data.task_events.filter((e) => e.userId === s.userId).map((e) => e.id));
+      if (command.ids.some((id) => !known.has(id))) throw Error("History entry not found in this account");
+      const hidden = new Set(s.hiddenHistoryIds);
+      for (const id of command.ids) command.hidden ? hidden.add(id) : hidden.delete(id);
+      s.hiddenHistoryIds = [...hidden]; // Device-local view only; never alter audit rows or outbox.
+      break;
+    }
     case "checkItem": {
       const task = taskById(s, command.taskId);
       if (!task.checklist?.some((i) => i.id === command.itemId))
@@ -503,7 +560,8 @@ export function applyCommand(original: Snapshot, command: Command): Snapshot {
       break;
     }
     case "createTask": {
-      const priorIds = new Set(s.data.tasks.map((t) => t.id));
+      if (command.workspaceId && !s.data.workspaces.some((w) => w.id === command.workspaceId && !w.layout.closed))
+        throw Error("Note is archived or unavailable");
       const input = taskInputSchema.parse(command.input);
       if (command.recurrence) {
         const rule = recurrenceSchema.parse(command.recurrence);
@@ -525,11 +583,8 @@ export function applyCommand(original: Snapshot, command: Command): Snapshot {
           },
           now,
         ) as RecurringSeries;
-        generate(s, series, now);
-      } else addTask(s, input, now);
-      if (command.workspaceId)
-        for (const task of s.data.tasks.filter((t) => !priorIds.has(t.id)))
-          saveCard(s, task.id, { workspaceId: command.workspaceId }, now);
+        generate(s, series, now, command.workspaceId);
+      } else addTask(s, input, now, {}, command.workspaceId);
       break;
     }
     case "editTask": {
@@ -954,8 +1009,15 @@ export function validateCommand(raw: unknown): Command {
     "workspace",
     "taskCard",
     "checkItem",
+    "archiveWorkspace",
+    "historyVisibility",
   ];
   if (!allowed.includes(c.type)) throw Error("Unknown command");
+  if (c.type === "archiveWorkspace") z.uuid().nullable().parse(c.destinationId);
+  if (c.type === "historyVisibility") {
+    z.array(z.uuid()).max(100000).parse(c.ids);
+    z.boolean().parse(c.hidden);
+  }
   if ("id" in c) z.uuid().parse(c.id);
   if ("input" in c) taskInputSchema.parse(c.input);
   if (c.type === "workspace") {

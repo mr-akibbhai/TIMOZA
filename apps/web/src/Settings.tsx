@@ -19,6 +19,7 @@ import { cloud } from "./cloud";
 import { PageHeading } from "./components";
 import { useApp } from "./context";
 import { useUI } from "./state";
+import { Updates } from './Updates';
 export function Settings() {
   const {
     snapshot,
@@ -59,6 +60,7 @@ export function Settings() {
   }
   return (
     <>
+      <Updates />
       <PageHeading
         eyebrow="MAKE YOURSELF AT HOME"
         title="A workspace that feels like you."

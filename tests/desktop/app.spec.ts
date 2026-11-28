@@ -13,7 +13,7 @@ test.describe.configure({ mode: "serial" });
 const launch = () =>
   electron.launch({
     ...(process.env.TIMOZA_PACKAGED === "1"
-      ? { executablePath: resolve("release/win-unpacked/TIMOZA.exe"), args: [] }
+      ? { executablePath: resolve(process.env.TIMOZA_TEST_EXECUTABLE ?? "release/win-unpacked/TIMOZA.exe"), args: [] }
       : { args: [resolve("apps/desktop")] }),
     env: { ...process.env, TIMOZA_TEST: "1", TIMOZA_TEST_DATA: userData },
   });
@@ -51,6 +51,9 @@ test("creates isolated dashboard and independent always-on-top widget", async ()
 test("SQLite changes propagate between dashboard and widget", async () => {
   const dashboard = app.windows().find((w) => !w.url().includes("#widget"))!;
   const widget = app.windows().find((w) => w.url().includes("#widget"))!;
+  await expect(dashboard.getByRole("button", { name: "New task", exact: true })).toBeVisible();
+  const uid = await dashboard.evaluate(() => window.timoza!.currentAccount());
+  expect(await widget.evaluate(() => window.timoza!.currentAccount())).toBe(uid);
   await dashboard
     .getByRole("button", { name: "New task", exact: true })
     .click();
@@ -59,6 +62,7 @@ test("SQLite changes propagate between dashboard and widget", async () => {
     .getByRole("button", { name: "Create task", exact: true })
     .click();
   await expect(widget.getByText("Persisted desktop task")).toBeVisible();
+  expect(await dashboard.evaluate(() => localStorage.getItem("timoza-local-id"))).toBe(uid);
   await widget
     .getByRole("button", { name: "Complete Persisted desktop task" })
     .click();

@@ -11,11 +11,17 @@ import {
   screen,
   session,
   Tray,
+  dialog,
 } from "electron";
+import { spawn } from 'node:child_process';
+import { UpdateManager } from './updates';
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 import { SqliteStore } from "./sqlite";
+import { validateCommand } from "@timoza/core";
+import { fitBounds, shouldRestoreTask, WindowStateStore, workspacePreferenceSchema, type Bounds } from "./window-state";
+import { assertWorkspaceCommand } from "./workspace-policy";
 let dashboard: BrowserWindow | null = null,
   widget: BrowserWindow | null = null,
   tray: Tray | null = null,
@@ -33,13 +39,51 @@ const noteWindows = new Map<
   string,
   { window: BrowserWindow; userId: string; taskId: string }
 >();
-const nativeBoundsSchema = z.object({
-  x: z.number().int(),
-  y: z.number().int(),
-  width: z.number().int().min(260).max(2400),
-  height: z.number().int().min(200).max(1800),
-});
-let noteBounds: Record<string, z.infer<typeof nativeBoundsSchema>> = {};
+const workspaceWindows = new Map<string, { window: BrowserWindow; userId: string; workspaceId: string }>();
+let windowState: WindowStateStore;
+let updates: UpdateManager;
+let restoreWidgetAfterAccount = false;
+const workAreas = () => [
+  screen.getPrimaryDisplay().workArea,
+  ...screen.getAllDisplays().filter((d) => d.id !== screen.getPrimaryDisplay().id).map((d) => d.workArea),
+];
+const fitted = (bounds: Bounds) => fitBounds(bounds, workAreas());
+function applyBounds(window: BrowserWindow, requested: Bounds) {
+  const [maxWidth, maxHeight] = window.getMaximumSize();
+  const target = fitted({ ...requested,
+    width: maxWidth ? Math.min(requested.width, maxWidth) : requested.width,
+    height: maxHeight ? Math.min(requested.height, maxHeight) : requested.height,
+  });
+  let candidate = { ...target };
+  // At fractional Windows DPI, setBounds/getBounds can round the frame outward.
+  // Correct against the measured outer frame rather than accumulating that drift.
+  for (let attempt = 0; attempt < 4; attempt++) {
+    window.setBounds(candidate);
+    const actual = window.getBounds();
+    if (Object.keys(target).every((k) => actual[k as keyof Bounds] === target[k as keyof Bounds])) break;
+    candidate = {
+      x: candidate.x + target.x - actual.x,
+      y: candidate.y + target.y - actual.y,
+      width: Math.max(1, candidate.width + target.width - actual.width),
+      height: Math.max(1, candidate.height + target.height - actual.height),
+    };
+  }
+}
+function saveWindowState() {
+  try { windowState.save(); }
+  catch { console.error("Unable to save native window preferences. Task storage is unaffected."); }
+}
+function captureNote(key: string, window: BrowserWindow) {
+  if (window.isDestroyed() || !windowState.notes[key]) return;
+  windowState.notes[key].bounds = fitted(window.getNormalBounds());
+}
+function captureWorkspace(key: string, window: BrowserWindow) {
+  if (!window.isDestroyed() && windowState.workspaces[key])
+    windowState.workspaces[key].bounds = fitted(window.getNormalBounds());
+}
+function boundWorkspace(event: Electron.IpcMainInvokeEvent) {
+  return [...workspaceWindows.values()].find((n) => n.window.webContents === event.sender);
+}
 function boundNote(event: Electron.IpcMainInvokeEvent) {
   return [...noteWindows.values()].find(
     (n) => n.window.webContents === event.sender,
@@ -48,11 +92,56 @@ function boundNote(event: Electron.IpcMainInvokeEvent) {
 function checkNoteUser(event: Electron.IpcMainInvokeEvent, userId: string) {
   const note = boundNote(event);
   if (note && note.userId !== userId) throw Error("Note account mismatch");
+  const workspace = boundWorkspace(event);
+  if (workspace && workspace.userId !== userId) throw Error("Note account mismatch");
+}
+function openWorkspace(userId: string, workspaceId: string, restoring = false) {
+  const key = `${userId}:${workspaceId}`, previous = workspaceWindows.get(key);
+  if (previous && !previous.window.isDestroyed()) {
+    if (previous.window.isMinimized()) previous.window.restore();
+    previous.window.show(); previous.window.focus(); return;
+  }
+  const workspace = store.read(userId).data.workspaces.find((w) => w.id === workspaceId && !w.layout.closed);
+  if (!workspace) throw Error("Note is archived or unavailable");
+  const prior = windowState.workspaces[key], area = screen.getPrimaryDisplay().workArea;
+  const bounds = fitted(prior?.bounds ?? { x: area.x + 50 + workspaceWindows.size * 28,
+    y: area.y + 50 + workspaceWindows.size * 28, width: 440, height: 560 });
+  windowState.workspaces[key] = { open: true, alwaysOnTop: prior?.alwaysOnTop ?? true,
+    mode: prior?.mode ?? "normal", scrollTop: prior?.scrollTop ?? 0, minimized: restoring && (prior?.minimized ?? false), bounds };
+  saveWindowState();
+  const window = secureWindow({ title: `TIMOZA · ${workspace.name}`, ...bounds,
+    minWidth: Math.min(320, bounds.width), minHeight: Math.min(260, bounds.height),
+    maxWidth: 2400, maxHeight: 1800, resizable: true,
+    alwaysOnTop: windowState.workspaces[key].alwaysOnTop,
+  }, "workspace");
+  workspaceWindows.set(key, { window, userId, workspaceId });
+  window.once("ready-to-show", () => {
+    if (window.isDestroyed()) return;
+    applyBounds(window, bounds);
+    if (windowState.workspaces[key].minimized) window.minimize();
+  });
+  window.on("minimize", () => { windowState.workspaces[key].minimized = true; saveWindowState(); });
+  window.on("restore", () => { windowState.workspaces[key].minimized = false; saveWindowState(); });
+  window.on("page-title-updated", (event) => event.preventDefault());
+  let timer: ReturnType<typeof setTimeout>;
+  const persist = () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => { captureWorkspace(key, window); saveWindowState(); }, 250);
+  };
+  window.on("moved", persist); window.on("resized", persist);
+  window.on("close", () => {
+    captureWorkspace(key, window);
+    if (!quitting) windowState.workspaces[key].open = false;
+    saveWindowState();
+  });
+  window.on("closed", () => { clearTimeout(timer); workspaceWindows.delete(key); });
+  void window.loadFile(file(), { hash: `workspace=${workspaceId}` });
 }
 function openNote(userId: string, taskId: string) {
   const key = `${userId}:${taskId}`,
     previous = noteWindows.get(key);
   if (previous && !previous.window.isDestroyed()) {
+    if (previous.window.isMinimized()) previous.window.restore();
     previous.window.show();
     previous.window.focus();
     return;
@@ -61,42 +150,36 @@ function openNote(userId: string, taskId: string) {
     task = snapshot.data.tasks.find((t) => t.id === taskId && !t.deletedAt);
   if (!task) throw Error("Task not found");
   const card = snapshot.data.task_cards.find((c) => c.taskId === taskId);
-  const bounds = noteBounds[key],
-    area = screen.getPrimaryDisplay().workArea;
-  const reachable =
-    bounds &&
-    screen
-      .getAllDisplays()
-      .some(
-        (d) =>
-          bounds.x >= d.workArea.x &&
-          bounds.x < d.workArea.x + d.workArea.width - 80 &&
-          bounds.y >= d.workArea.y &&
-          bounds.y < d.workArea.y + d.workArea.height - 60,
-      );
+  const prior = windowState.notes[key],
+    legacy = windowState.legacyBounds[key],
+    area = screen.getPrimaryDisplay().workArea,
+    bounds = fitted(prior?.bounds ?? legacy ?? {
+      x: area.x + 60 + noteWindows.size * 24,
+      y: area.y + 60 + noteWindows.size * 24,
+      width: Math.max(300, card?.layout.width ?? 320),
+      height: Math.max(240, card?.layout.height ?? 280),
+    });
+  windowState.notes[key] = {
+    open: shouldRestoreTask(task),
+    alwaysOnTop: prior?.alwaysOnTop ?? (legacy ? card?.alwaysOnTop ?? true : true),
+    bounds,
+  };
+  saveWindowState();
   const window = secureWindow({
     title: `TIMOZA · ${task.title}`,
-    width: bounds?.width ?? Math.max(300, card?.layout.width ?? 320),
-    height: bounds?.height ?? Math.max(240, card?.layout.height ?? 280),
-    x: reachable ? bounds.x : area.x + 60 + noteWindows.size * 24,
-    y: reachable ? bounds.y : area.y + 60 + noteWindows.size * 24,
-    minWidth: 260,
-    minHeight: 200,
+    ...bounds,
+    minWidth: Math.min(260, bounds.width),
+    minHeight: Math.min(200, bounds.height),
     maxWidth: 2400,
     maxHeight: 1800,
     resizable: true,
-    alwaysOnTop: card?.alwaysOnTop ?? false,
-  });
+    alwaysOnTop: windowState.notes[key].alwaysOnTop,
+  }, "note");
   noteWindows.set(key, { window, userId, taskId });
   // Windows may adjust framed-window constructor dimensions for DPI borders.
   // Restore the saved outer bounds after the frame exists to prevent size drift.
   window.once("ready-to-show", () => {
-    if (bounds && !window.isDestroyed())
-      window.setBounds({
-        width: bounds.width,
-        height: bounds.height,
-        ...(reachable ? { x: bounds.x, y: bounds.y } : {}),
-      });
+    if (!window.isDestroyed()) applyBounds(window, bounds);
   });
   window.on("page-title-updated", (event) => event.preventDefault());
   let timer: ReturnType<typeof setTimeout>;
@@ -104,23 +187,16 @@ function openNote(userId: string, taskId: string) {
     clearTimeout(timer);
     timer = setTimeout(() => {
       if (window.isDestroyed()) return;
-      noteBounds[key] = nativeBoundsSchema.parse(window.getBounds());
-      writeFileSync(
-        join(app.getPath("userData"), "note-windows.json"),
-        JSON.stringify(noteBounds),
-        { mode: 0o600 },
-      );
+      captureNote(key, window);
+      saveWindowState();
     }, 250);
   };
   window.on("moved", persist);
   window.on("resized", persist);
   window.on("close", () => {
-    noteBounds[key] = nativeBoundsSchema.parse(window.getBounds());
-    writeFileSync(
-      join(app.getPath("userData"), "note-windows.json"),
-      JSON.stringify(noteBounds),
-      { mode: 0o600 },
-    );
+    captureNote(key, window);
+    if (!quitting) windowState.notes[key].open = false;
+    saveWindowState();
   });
   window.on("closed", () => {
     clearTimeout(timer);
@@ -140,7 +216,8 @@ function setStartup(enabled: boolean) {
 if (testMode && process.env.TIMOZA_TEST_DATA)
   app.setPath("userData", process.env.TIMOZA_TEST_DATA);
 if (!testMode && !app.requestSingleInstanceLock()) app.quit();
-function secureWindow(options: Electron.BrowserWindowConstructorOptions) {
+function secureWindow(options: Electron.BrowserWindowConstructorOptions, role: "dashboard" | "widget" | "note" | "workspace" = "dashboard", show = true) {
+  const liveClock = role !== "dashboard";
   const w = new BrowserWindow({
     ...options,
     backgroundColor: "#12191b",
@@ -152,14 +229,17 @@ function secureWindow(options: Electron.BrowserWindowConstructorOptions) {
       sandbox: true,
       webSecurity: true,
       devTools: !app.isPackaged,
+      backgroundThrottling: !liveClock,
+      additionalArguments: [`--timoza-window=${role}`],
     },
   });
   w.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  if (liveClock) w.setMenu(null);
   w.webContents.on("will-navigate", (e) => e.preventDefault());
-  w.once("ready-to-show", () => w.show());
+  if (show) w.once("ready-to-show", () => w.show());
   return w;
 }
-function showDashboard() {
+function showDashboard(show = true) {
   if (!dashboard || dashboard.isDestroyed()) {
     dashboard = secureWindow({
       width: 1450,
@@ -167,7 +247,7 @@ function showDashboard() {
       minWidth: 800,
       minHeight: 600,
       title: "TIMOZA",
-    });
+    }, "dashboard", show);
     void dashboard.loadFile(file());
     dashboard.on("close", (e) => {
       if (!quitting) {
@@ -175,39 +255,39 @@ function showDashboard() {
         dashboard?.hide();
       }
     });
+    dashboard.webContents.on("render-process-gone", () => activateAccount(null));
+    dashboard.webContents.on("did-start-navigation", (_event, _url, inPlace, mainFrame) => {
+      if (mainFrame && !inPlace) activateAccount(null);
+    });
   }
-  dashboard.show();
-  dashboard.focus();
+  if (show) {
+    if (dashboard.isMinimized()) dashboard.restore();
+    dashboard.show();
+    dashboard.focus();
+  }
 }
 function showWidget() {
   if (!widget || widget.isDestroyed()) {
     const area = screen.getPrimaryDisplay().workArea;
-    const x = prefs.x ?? area.x + area.width - 380;
-    const y = prefs.y ?? area.y + 80;
-    const visible = screen
-      .getAllDisplays()
-      .some(
-        (d) =>
-          x >= d.workArea.x &&
-          x < d.workArea.x + d.workArea.width - 50 &&
-          y >= d.workArea.y &&
-          y < d.workArea.y + d.workArea.height - 50,
-      );
-    widget = secureWindow({
+    const bounds = fitted(windowState.widget ?? {
+      x: prefs.x ?? area.x + area.width - 380,
+      y: prefs.y ?? area.y + 80,
       width: 360,
       height: prefs.expanded ? 620 : 360,
-      minWidth: 320,
-      minHeight: 260,
+    });
+    widget = secureWindow({
+      ...bounds,
+      minWidth: Math.min(320, bounds.width),
+      minHeight: Math.min(260, bounds.height),
       maxWidth: 700,
       maxHeight: 1000,
-      x: visible ? x : area.x + 40,
-      y: visible ? y : area.y + 40,
       frame: false,
       resizable: true,
       alwaysOnTop: prefs.alwaysOnTop,
       skipTaskbar: true,
       title: "TIMOZA Mini",
-    });
+    }, "widget");
+    widget.once("ready-to-show", () => { if (widget) applyBounds(widget, bounds); });
     widget.setOpacity(prefs.opacity);
     void widget.loadFile(file(), { hash: "widget" });
     widget.on("close", (e) => {
@@ -216,13 +296,18 @@ function showWidget() {
         widget?.hide();
       }
     });
-    widget.on("moved", () => {
-      if (widget) {
-        const [x, y] = widget.getPosition();
-        prefs = { ...prefs, x, y };
-        persistPrefs();
-      }
-    });
+    let timer: ReturnType<typeof setTimeout>;
+    const persist = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        if (!widget || widget.isDestroyed()) return;
+        windowState.widget = fitted(widget.getNormalBounds());
+        saveWindowState();
+      }, 250);
+    };
+    widget.on("moved", persist);
+    widget.on("resized", persist);
+    widget.on("closed", () => clearTimeout(timer));
   }
   widget.show();
 }
@@ -236,6 +321,60 @@ function notifyChange() {
   for (const w of BrowserWindow.getAllWindows())
     w.webContents.send("data:changed");
 }
+function notifyClock() {
+  for (const w of BrowserWindow.getAllWindows()) w.webContents.send("clock:changed");
+}
+function activateAccount(uid: string | null) {
+  if (activeUser === uid) return;
+  // A stale renderer or saved UUID is never allowed to select the account.
+  if (activeUser && widget && !widget.isDestroyed()) {
+    windowState.widget = fitted(widget.getNormalBounds());
+    restoreWidgetAfterAccount = widget.isVisible();
+    widget.destroy(); // Discard the previous account's rendered Mini contents immediately.
+    widget = null;
+  }
+  activeUser = null;
+  for (const [key, note] of [...noteWindows]) {
+    captureNote(key, note.window);
+    note.window.destroy(); // Keep its open preference for this account's next login.
+  }
+  for (const [key, note] of [...workspaceWindows]) {
+    captureWorkspace(key, note.window);
+    note.window.destroy();
+  }
+  saveWindowState();
+  for (const w of BrowserWindow.getAllWindows()) w.webContents.send("account:changed", null);
+  if (!uid) return;
+  const snapshot = store.read(uid); // Finish local initialization before restoring any notes.
+  activeUser = uid;
+  for (const w of BrowserWindow.getAllWindows()) w.webContents.send("account:changed", uid);
+  if (restoreWidgetAfterAccount) {
+    restoreWidgetAfterAccount = false;
+    showWidget();
+  }
+  for (const [key, state] of Object.entries(windowState.notes)) {
+    if (!key.startsWith(`${uid}:`) || !state.open) continue;
+    const taskId = key.slice(37), task = snapshot.data.tasks.find((t) => t.id === taskId);
+    if (shouldRestoreTask(task)) openNote(uid, taskId);
+    else state.open = false;
+  }
+  for (const [key, state] of Object.entries(windowState.workspaces)) {
+    if (!key.startsWith(`${uid}:`) || !state.open) continue;
+    const id = key.slice(37);
+    if (snapshot.data.workspaces.some((w) => w.id === id && !w.layout.closed)) openWorkspace(uid, id, true);
+    else state.open = false;
+  }
+  saveWindowState();
+}
+function fitAllWindows() {
+  for (const w of [...[...noteWindows.values()].map((n) => n.window), ...[...workspaceWindows.values()].map((n) => n.window), widget]) {
+    if (!w || w.isDestroyed()) continue;
+    const bounds = fitted(w.getNormalBounds());
+    const minimum = w === widget || [...workspaceWindows.values()].some((n) => n.window === w) ? [320, 260] : [260, 200];
+    w.setMinimumSize(Math.min(minimum[0], bounds.width), Math.min(minimum[1], bounds.height));
+    applyBounds(w, bounds);
+  }
+}
 function trusted(event: Electron.IpcMainInvokeEvent) {
   const sender = event.senderFrame;
   const owner = BrowserWindow.fromWebContents(event.sender);
@@ -247,6 +386,7 @@ function trusted(event: Electron.IpcMainInvokeEvent) {
       dashboard,
       widget,
       ...[...noteWindows.values()].map((n) => n.window),
+      ...[...workspaceWindows.values()].map((n) => n.window),
     ].includes(owner) ||
     !sender.url.startsWith("file://") ||
     decodeURI(new URL(sender.url).pathname)
@@ -254,6 +394,31 @@ function trusted(event: Electron.IpcMainInvokeEvent) {
       .toLowerCase() !== ("/" + file().replaceAll("\\", "/")).toLowerCase()
   )
     throw Error("Untrusted IPC sender");
+}
+function requireAccount(event: Electron.IpcMainInvokeEvent, rawUser: unknown) {
+  trusted(event);
+  const uid = z.uuid().parse(rawUser);
+  checkNoteUser(event, uid);
+  if (activeUser !== uid) throw Error("Inactive account");
+  return uid;
+}
+function requireTask(event: Electron.IpcMainInvokeEvent, rawUser: unknown, rawTask: unknown) {
+  const uid = requireAccount(event, rawUser), taskId = z.uuid().parse(rawTask);
+  const bound = boundNote(event);
+  if (bound && bound.taskId !== taskId) throw Error("Note window mismatch");
+  const task = store.read(uid).data.tasks.find((t) => t.id === taskId && !t.deletedAt);
+  if (!task) throw Error("Task not found");
+  const workspace = boundWorkspace(event);
+  if (workspace && !store.read(uid).data.task_cards.some((c) => c.taskId === taskId && c.workspaceId === workspace.workspaceId))
+    throw Error("Task is outside this note");
+  return { uid, taskId };
+}
+function requireWorkspace(event: Electron.IpcMainInvokeEvent, rawUser: unknown, rawWorkspace: unknown, opening = false) {
+  const uid = requireAccount(event, rawUser), workspaceId = z.uuid().parse(rawWorkspace);
+  const bound = boundWorkspace(event);
+  if (bound && !opening && bound.workspaceId !== workspaceId) throw Error("Note window mismatch");
+  if (!store.read(uid).data.workspaces.some((w) => w.id === workspaceId)) throw Error("Note not found");
+  return { uid, workspaceId };
 }
 function runMaintenance() {
   if (!activeUser) return;
@@ -271,7 +436,7 @@ function runMaintenance() {
           silent: !s.data.user_settings[0].sound,
           timeoutType: "default",
         });
-        n.on("click", showDashboard);
+        n.on("click", () => showDashboard());
         n.show();
         store.execute(activeUser, {
           type: "reminder",
@@ -286,12 +451,41 @@ function runMaintenance() {
   }
 }
 app.whenReady().then(async () => {
+  updates = new UpdateManager(app.getVersion(), join(app.getPath('userData'), 'updates'));
+  if (!testMode && app.isPackaged && updates.configured) {
+    setTimeout(() => void updates.check().catch(() => {}), 30000).unref();
+    setInterval(() => void updates.check().catch(() => {}), 24 * 60 * 60 * 1000).unref();
+  }
+  ipcMain.handle('updates:action', async (event, rawAction) => {
+    trusted(event);
+    if (event.sender !== dashboard?.webContents) throw Error('Updates require the dashboard');
+    const action = z.enum(['status','check','download','install']).parse(rawAction);
+    if (action === 'check') return updates.check();
+    if (action === 'download') return updates.download();
+    if (action === 'install') {
+      if (testMode || !app.isPackaged) throw Error('Installation is disabled in development and test mode');
+      const installer = await updates.installer();
+      const result = await dialog.showMessageBox(dashboard!, { type: 'question', title: 'Install TIMOZA update?', message: 'Quit TIMOZA and open the verified installer?', detail: 'Your local tasks and settings will be preserved. Save other work before continuing. Installation starts only after this confirmation.', buttons: ['Cancel','Quit and install'], defaultId: 0, cancelId: 0 });
+      if (result.response === 1) {
+        // Recheck after the owner responds, and close the SQLite store before spawning.
+        const checked = await updates.installer();
+        if (checked !== installer) throw Error('Installer changed');
+        app.once('will-quit', () => { const child = spawn(checked, [], { detached: true, stdio: 'ignore', windowsHide: false }); child.on('error', () => {}); child.unref(); });
+        quitting = true; app.quit();
+      }
+    }
+    return updates.state;
+  });
   app.setAppUserModelId("com.timoza.app");
   store = new SqliteStore(
     join(app.getPath("userData"), "timoza.sqlite"),
     __dirname,
   );
   await store.open();
+  windowState = new WindowStateStore(
+    join(app.getPath("userData"), "native-windows.json"),
+    join(app.getPath("userData"), "note-windows.json"),
+  );
   const pf = join(app.getPath("userData"), "widget.json");
   if (existsSync(pf)) {
     try {
@@ -303,35 +497,24 @@ app.whenReady().then(async () => {
   session.defaultSession.setPermissionRequestHandler(
     (_wc, permission, callback) => callback(permission === "notifications"),
   );
-  try {
-    const path = join(app.getPath("userData"), "note-windows.json");
-    if (existsSync(path))
-      noteBounds = z
-        .record(z.string(), nativeBoundsSchema)
-        .parse(JSON.parse(readFileSync(path, "utf8")));
-  } catch {
-    /* Ignore invalid window geometry; no task data is affected. */
-  }
-  ipcMain.handle("data:read", (event, userId) => {
+  ipcMain.handle("account:current", (event) => {
     trusted(event);
-    const uid = z.uuid().parse(userId);
-    checkNoteUser(event, uid);
-    if (!boundNote(event) && activeUser !== uid)
-      for (const n of [...noteWindows.values()])
-        if (n.userId !== uid) n.window.destroy();
-    activeUser = uid;
-    writeFileSync(
-      join(app.getPath("userData"), "active-user.json"),
-      JSON.stringify(activeUser),
-    );
-    return store.read(activeUser);
+    return activeUser;
   });
-  ipcMain.handle("data:execute", (event, userId, command) => {
+  ipcMain.handle("account:initialize", (event, userId) => {
     trusted(event);
-    const uid = z.uuid().parse(userId);
-    checkNoteUser(event, uid);
-    if (JSON.stringify(command).length > 30 * 1024 * 1024)
+    if (event.sender !== dashboard?.webContents) throw Error("Dashboard account initialization required");
+    activateAccount(z.uuid().nullable().parse(userId));
+  });
+  ipcMain.handle("data:read", (event, userId) => {
+    return store.read(requireAccount(event, userId));
+  });
+  ipcMain.handle("data:execute", (event, userId, rawCommand) => {
+    const uid = requireAccount(event, userId);
+    if (!rawCommand || JSON.stringify(rawCommand).length > 30 * 1024 * 1024)
       throw Error("IPC payload too large");
+    const command = validateCommand(rawCommand), bound = boundWorkspace(event);
+    if (bound) assertWorkspaceCommand(store.read(uid), bound.workspaceId, command);
     const next = store.execute(uid, command);
     if (command.type === "taskCard") {
       const card = next.data.task_cards.find(
@@ -339,17 +522,33 @@ app.whenReady().then(async () => {
         ),
         note = noteWindows.get(`${uid}:${command.taskId}`);
       if (card && note) {
-        note.window.setAlwaysOnTop(card.alwaysOnTop);
+        if (command.alwaysOnTop !== undefined) {
+          note.window.setAlwaysOnTop(card.alwaysOnTop);
+          windowState.notes[`${uid}:${command.taskId}`].alwaysOnTop = card.alwaysOnTop;
+          saveWindowState();
+        }
         if (
           command.layout?.mode ||
           command.layout?.width ||
           command.layout?.height
         )
-          note.window.setSize(
-            Math.max(260, card.layout.width),
-            Math.max(200, card.layout.height),
-          );
+          applyBounds(note.window, {
+            ...note.window.getNormalBounds(),
+            width: Math.max(260, card.layout.width),
+            height: Math.max(200, card.layout.height),
+          });
       }
+    }
+    for (const note of [...noteWindows.values()]) {
+      if (note.userId !== uid) continue;
+      const task = next.data.tasks.find((t) => t.id === note.taskId);
+      if (!shouldRestoreTask(task)) note.window.close();
+      else note.window.setTitle(`TIMOZA · ${task!.title}`);
+    }
+    for (const note of [...workspaceWindows.values()]) {
+      const workspace = next.data.workspaces.find((w) => w.id === note.workspaceId);
+      if (!workspace || workspace.layout.closed) note.window.close();
+      else note.window.setTitle(`TIMOZA · ${workspace.name}`);
     }
     notifyChange();
     return next;
@@ -357,24 +556,48 @@ app.whenReady().then(async () => {
   ipcMain.handle(
     "note:action",
     (event, rawAction, rawUser, rawTask, rawTop) => {
-      trusted(event);
-      const action = z.enum(["open", "close", "topmost"]).parse(rawAction),
-        uid = z.uuid().parse(rawUser),
-        taskId = z.uuid().parse(rawTask);
-      checkNoteUser(event, uid);
-      if (uid !== activeUser) throw Error("Inactive account");
-      const bound = boundNote(event);
-      if (bound && bound.taskId !== taskId) throw Error("Note window mismatch");
-      if (
-        !store.read(uid).data.tasks.some((t) => t.id === taskId && !t.deletedAt)
-      )
-        throw Error("Task not found");
+      const { uid, taskId } = requireTask(event, rawUser, rawTask);
+      const action = z.enum(["open", "close", "topmost"]).parse(rawAction);
       const note = noteWindows.get(`${uid}:${taskId}`);
       if (action === "open") openNote(uid, taskId);
       else if (action === "close") note?.window.close();
-      else note?.window.setAlwaysOnTop(z.boolean().parse(rawTop));
+      else {
+        const top = z.boolean().parse(rawTop);
+        if (!note) throw Error("Note is not open");
+        note.window.setAlwaysOnTop(top);
+        windowState.notes[`${uid}:${taskId}`].alwaysOnTop = top;
+        saveWindowState();
+        notifyChange();
+      }
     },
   );
+  ipcMain.handle("note:state", (event, rawUser, rawTask) => {
+    const { uid, taskId } = requireTask(event, rawUser, rawTask);
+    const note = noteWindows.get(`${uid}:${taskId}`);
+    if (!note) throw Error("Note is not open");
+    return { alwaysOnTop: note.window.isAlwaysOnTop() };
+  });
+  ipcMain.handle("workspace:window", (event, rawAction, rawUser, rawWorkspace) => {
+    const action = z.enum(["open", "close", "minimize"]).parse(rawAction);
+    const { uid, workspaceId } = requireWorkspace(event, rawUser, rawWorkspace, action === "open");
+    const note = workspaceWindows.get(`${uid}:${workspaceId}`);
+    if (action === "open") openWorkspace(uid, workspaceId);
+    else if (action === "close") note?.window.close();
+    else note?.window.minimize();
+  });
+  ipcMain.handle("workspace:preferences", (event, rawUser, rawWorkspace, rawPatch) => {
+    const { uid, workspaceId } = requireWorkspace(event, rawUser, rawWorkspace);
+    const key = `${uid}:${workspaceId}`, note = workspaceWindows.get(key), state = windowState.workspaces[key];
+    if (!note || !state) throw Error("Note window is not open");
+    const patch = workspacePreferenceSchema.partial().strict().parse(rawPatch ?? {});
+    Object.assign(state, patch);
+    note.window.setAlwaysOnTop(state.alwaysOnTop);
+    if (patch.mode) applyBounds(note.window, { ...note.window.getNormalBounds(),
+      width: patch.mode === "compact" ? 340 : patch.mode === "expanded" ? 620 : 440,
+      height: patch.mode === "compact" ? 380 : patch.mode === "expanded" ? 720 : 560 });
+    saveWindowState();
+    return workspacePreferenceSchema.parse(state);
+  });
   ipcMain.handle("widget:action", (event, action) => {
     trusted(event);
     switch (
@@ -400,11 +623,13 @@ app.whenReady().then(async () => {
   ipcMain.handle("widget:preferences", (event, patch) => {
     trusted(event);
     const priorStartup = prefs.startup;
+    const priorExpanded = prefs.expanded;
     prefs = settingsSchema.shape.widget.parse(patch);
     persistPrefs();
     widget?.setAlwaysOnTop(prefs.alwaysOnTop);
     widget?.setOpacity(prefs.opacity);
-    widget?.setSize(360, prefs.expanded ? 620 : 360);
+    if (widget && priorExpanded !== prefs.expanded)
+      applyBounds(widget, { ...widget.getNormalBounds(), height: prefs.expanded ? 620 : 360 });
     if (priorStartup !== prefs.startup) setStartup(prefs.startup);
   });
   tray = new Tray(
@@ -415,7 +640,7 @@ app.whenReady().then(async () => {
   tray.setToolTip("TIMOZA · Keep your time visible");
   tray.setContextMenu(
     Menu.buildFromTemplate([
-      { label: "Open TIMOZA", click: showDashboard },
+      { label: "Open TIMOZA", click: () => showDashboard() },
       { label: "Show floating widget", click: showWidget },
       { label: "Hide widget", click: () => widget?.hide() },
       { type: "separator" },
@@ -450,24 +675,26 @@ app.whenReady().then(async () => {
       },
     ]),
   );
-  tray.on("double-click", showDashboard);
-  const af = join(app.getPath("userData"), "active-user.json");
-  if (existsSync(af)) {
-    try {
-      activeUser = z.uuid().parse(JSON.parse(readFileSync(af, "utf8")));
-    } catch {}
-  }
-  if (!process.argv.includes("--hidden")) showDashboard();
+  tray.on("double-click", () => showDashboard());
+  // Even a startup-hidden launch needs the dashboard to initialize Auth first.
+  showDashboard(!process.argv.includes("--hidden"));
   showWidget();
   setInterval(runMaintenance, 15000).unref();
-  powerMonitor.on("resume", runMaintenance);
+  powerMonitor.on("resume", () => { notifyClock(); fitAllWindows(); runMaintenance(); });
+  screen.on("display-added", fitAllWindows);
+  screen.on("display-removed", fitAllWindows);
+  screen.on("display-metrics-changed", fitAllWindows);
   runMaintenance();
 });
-app.on("second-instance", showDashboard);
-app.on("activate", showDashboard);
+app.on("second-instance", () => showDashboard());
+app.on("activate", () => showDashboard());
 app.on("window-all-closed", () => {});
 app.on("before-quit", () => {
   quitting = true;
-  store?.close();
+  for (const [key, note] of noteWindows) captureNote(key, note.window);
+  for (const [key, note] of workspaceWindows) captureWorkspace(key, note.window);
+  if (widget && !widget.isDestroyed()) windowState.widget = fitted(widget.getNormalBounds());
+  if (windowState) saveWindowState();
   tray?.destroy();
 });
+app.on("will-quit", () => store?.close());

@@ -30,7 +30,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Auth } from "./Auth";
 import { readEmailAction, withoutEmailAction } from "./auth-actions";
 import { Calendar } from "./Calendar";
-import { cloud } from "./cloud";
+import { cloud, nativeAuxiliary } from "./cloud";
 import { AppContext } from "./context";
 import { Dashboard } from "./Dashboard";
 import { Analytics, History as HistoryPage } from "./HistoryAnalytics";
@@ -42,6 +42,10 @@ import { TaskForm } from "./TaskForm";
 import { CountdownPage, Tasks } from "./Tasks";
 import { MiniWidget, WidgetPage } from "./Widget";
 import { StickyDesk, FloatingNote } from "./StickyDesk";
+import { useDesktopAccount, useWallClock } from "./desktop";
+import { subscribeRepositoryChanges } from "./query-subscription";
+import { FloatingWorkspace } from "./NoteWorkspace";
+import { useNativeSnapshot } from "./native";
 const icons = [
   StickyNote,
   LayoutDashboard,
@@ -68,8 +72,11 @@ const labels = [
   "Sync manager",
   "Settings",
 ];
-const widget = location.hash === "#widget";
-const floatingTask = /^#note=([a-f0-9-]{36})$/i.exec(location.hash)?.[1];
+const widget = window.timoza?.role === "widget";
+const floatingTask = window.timoza?.role === "note"
+  ? /^#note=([a-f0-9-]{36})$/i.exec(location.hash)?.[1] : undefined;
+const floatingWorkspace = window.timoza?.role === "workspace"
+  ? /^#workspace=([a-f0-9-]{36})$/i.exec(location.hash)?.[1] : undefined;
 export function App() {
   const [session, setSession] = useState<Session | null>(null);
   const [authReady, setAuthReady] = useState(!cloud);
@@ -78,12 +85,13 @@ export function App() {
   );
   const [auth, setAuth] = useState(!!emailAction);
   const [recovery, setRecovery] = useState(false);
-  const [now, setNow] = useState(Date.now());
+  const now = useWallClock();
   const [online, setOnline] = useState(navigator.onLine);
   const [editor, setEditor] = useState<{
     task?: Task;
     date?: string;
     workspaceId?: string | null;
+    focus?: "deadline" | "description";
   } | null>(null);
   const [confirmation, setConfirmation] = useState<{
     title: string;
@@ -94,20 +102,25 @@ export function App() {
   const [syncError, setSyncError] = useState<string | null>(null);
   const ui = useUI();
   const queryClient = useQueryClient();
-  const userId = session?.user.id ?? localUser();
+  // Auxiliary windows must not race the dashboard to create a guest identity.
+  const requestedUser = nativeAuxiliary ? "" : session?.user.id ?? localUser();
+  const desktop = useDesktopAccount(requestedUser, authReady, !nativeAuxiliary);
+  const userId = (nativeAuxiliary ? desktop.userId : requestedUser) ?? requestedUser;
   const repository = useMemo(() => createRepository(userId), [userId]);
   const key = useMemo(() => ["workspace", userId], [userId]);
   const { data: snapshot, error } = useQuery({
     queryKey: key,
     queryFn: () => repository.read(),
-    enabled: authReady,
+    enabled: desktop.ready,
   });
+  useNativeSnapshot(userId, authReady && desktop.ready, snapshot);
   const engine = useMemo(
     () =>
-      cloud && session?.user.email_confirmed_at && !recovery
+      cloud && session?.user.email_confirmed_at && !recovery && desktop.ready &&
+      !nativeAuxiliary
         ? new SyncEngine(repository, new SupabaseTransport(cloud))
         : null,
-    [repository, session?.user.id, session?.user.email_confirmed_at, recovery],
+    [repository, session?.user.id, session?.user.email_confirmed_at, recovery, desktop.ready],
   );
   useEffect(() => () => engine?.stop(), [engine]);
   useEffect(() => {
@@ -149,22 +162,21 @@ export function App() {
   useEffect(() => {
     const hash = location.hash.slice(1) as Page;
     if (navigation.includes(hash)) ui.setPage(hash);
-    const id = setInterval(() => setNow(Date.now()), 1000);
     const connectivity = () => setOnline(navigator.onLine);
+    const exportError = () => ui.notify('The file could not be saved. Try again or choose another location.');
+    window.addEventListener('timoza:export-error', exportError);
     window.addEventListener("online", connectivity);
     window.addEventListener("offline", connectivity);
     return () => {
-      clearInterval(id);
       window.removeEventListener("online", connectivity);
       window.removeEventListener("offline", connectivity);
+      window.removeEventListener('timoza:export-error', exportError);
     };
   }, []);
   useEffect(() => {
-    const unsubscribe = repository.subscribe?.(
-      () => void queryClient.invalidateQueries({ queryKey: key }),
-    );
+    const unsubscribe = subscribeRepositoryChanges(repository, queryClient, key);
     return () => {
-      unsubscribe?.();
+      unsubscribe();
       repository.close?.();
     };
   }, [repository, key]);
@@ -200,7 +212,7 @@ export function App() {
     }
   }, [engine, online, key]);
   useEffect(() => {
-    if (!authReady) return;
+    if (!desktop.ready || nativeAuxiliary) return;
     const maintain = async () => {
       try {
         await execute({ type: "maintain" });
@@ -220,7 +232,7 @@ export function App() {
       clearInterval(id);
       document.removeEventListener("visibilitychange", resume);
     };
-  }, [repository, engine, authReady]);
+  }, [repository, engine, desktop.ready]);
   useEffect(() => {
     if (online) void sync();
   }, [online, engine]);
@@ -253,7 +265,7 @@ export function App() {
       }
       if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
         e.preventDefault();
-        setEditor({});
+        setEditor({ workspaceId: floatingWorkspace });
       }
     };
     window.addEventListener("keydown", handler);
@@ -268,15 +280,15 @@ export function App() {
     return () =>
       navigator.serviceWorker?.removeEventListener("message", onMessage);
   }, []);
-  if (error)
+  if (error || desktop.error)
     return (
       <div className="boot-screen">
         <h1>We couldn’t open your workspace.</h1>
-        <p>{String(error)}</p>
+        <p>{String(error || desktop.error)}</p>
         <Button onClick={() => location.reload()}>Try again</Button>
       </div>
     );
-  if (!snapshot || !authReady)
+  if (!snapshot || !desktop.ready)
     return (
       <div className="boot-screen">
         <span className="brand-mark">T</span>
@@ -322,8 +334,15 @@ export function App() {
     now,
     settings,
     execute,
-    edit: (task?: Task, date?: string, workspaceId?: string | null) =>
-      setEditor({ task, date, workspaceId }),
+    edit: (task?: Task, date?: string, workspaceId?: string | null, focus?: "deadline" | "description") =>
+      setEditor({ task, date, workspaceId, focus }),
+    createNote: async (name = "New Note") => {
+      const next = await repository.execute({ type: "workspace", name });
+      queryClient.setQueryData(key, next);
+      const id = next.data.workspaces.at(-1)!.id;
+      await window.timoza?.workspaceWindow("open", userId, id);
+      return id;
+    },
     confirm: (title: string, body: string, action: () => Promise<void>) =>
       setConfirmation({ title, body, action }),
     sync,
@@ -345,7 +364,9 @@ export function App() {
   };
   return (
     <AppContext.Provider value={context}>
-      {floatingTask ? (
+      {floatingWorkspace ? (
+        <FloatingWorkspace workspaceId={floatingWorkspace} />
+      ) : floatingTask ? (
         <FloatingNote taskId={floatingTask} />
       ) : widget ? (
         <div className="widget-route">
@@ -554,6 +575,7 @@ export function App() {
           task={editor.task}
           date={editor.date}
           workspaceId={editor.workspaceId}
+          initialFocus={editor.focus}
           close={() => setEditor(null)}
         />
       )}

@@ -1,5 +1,7 @@
 # Deployment preparation
 
+Current target: existing `ghumonto/timoza`, repository `mr-akibbhai/TIMOZA`, branch `main`, public production origin `https://timoza.vercel.app/`. Do not create a duplicate project or request broad team access. The Git integration deploys verified pushed commits; inspect the GitHub Vercel status and independently compare production `/version.json` to the pushed SHA using `node scripts/test-production.mjs <sha>`. This check uses an isolated local workspace, not an authenticated production test account. See [Account callbacks](ACCOUNT-GUIDE.md) and [current delivery evidence](PRODUCT-COMPLETION.md).
+
 ## Web / Vercel
 
 `vercel.json` sets the build command to `pnpm build:web`, output to `apps/web/dist`, SPA fallback and security headers. Use the repository root as the Vercel project directory. Set only the dedicated project's public client variables. Build with pnpm 11.25.0 and Node 24 LTS. Keep the Supabase service-role key and VAPID private key out of Vercel client variables.
