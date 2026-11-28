@@ -19,4 +19,22 @@ describe('production build provenance',()=>{
   it('retains local dirty detection but ignores hosting-generated untracked metadata on Vercel',()=>{const f=fixture();writeFileSync(join(f.dir,'hosting-metadata.json'),'{}');expect(run(f.dir).dirty).toBe(true);expect(run(f.dir,{VERCEL:'1',VERCEL_GIT_COMMIT_SHA:f.sha})).toMatchObject({commit:f.sha,dirty:false});});
   it('still detects tracked source edits on Vercel without exposing contents or untracked paths',()=>{const f=fixture();writeFileSync(join(f.dir,'README.md'),'private fixture content');writeFileSync(join(f.dir,'private-untracked-file'),'private fixture content');const result=run(f.dir,{VERCEL:'1',VERCEL_GIT_COMMIT_SHA:f.sha});expect(result.dirty).toBe(true);expect(result.sourceStatus.trackedChanges).toEqual(['README.md']);expect(result.sourceStatus.untrackedFiles).toBe(1);expect(JSON.stringify(result)).not.toContain('private fixture content');expect(JSON.stringify(result)).not.toContain('private-untracked-file');});
   it('rejects a hosting SHA that differs from the checked-out source',()=>{const f=fixture();expect(()=>run(f.dir,{VERCEL:'1',VERCEL_GIT_COMMIT_SHA:'f'.repeat(40)})).toThrow();});
+  it('accepts only equivalent hosting JSON normalization, preserving local dirty detection',()=>{
+    const f=configFixture();writeFileSync(join(f.dir,'vercel.json'),JSON.stringify({framework:'vite',buildCommand:'pnpm build:web'},null,2));
+    expect(run(f.dir).dirty).toBe(true);
+    expect(run(f.dir,{VERCEL:'1',VERCEL_GIT_COMMIT_SHA:f.sha})).toMatchObject({dirty:false,sourceStatus:{normalizedFiles:['vercel.json'],configChangedKeys:[]}});
+  });
+  it('rejects semantic hosting configuration changes and other source edits',()=>{
+    const f=configFixture();writeFileSync(join(f.dir,'vercel.json'),JSON.stringify({framework:'vite',buildCommand:'changed-command'}));
+    expect(run(f.dir,{VERCEL:'1',VERCEL_GIT_COMMIT_SHA:f.sha})).toMatchObject({dirty:true,sourceStatus:{normalizedFiles:[],configChangedKeys:['buildCommand']}});
+    writeFileSync(join(f.dir,'vercel.json'),JSON.stringify({framework:'vite',buildCommand:'pnpm build:web'},null,2));writeFileSync(join(f.dir,'README.md'),'changed source');
+    expect(run(f.dir,{VERCEL:'1',VERCEL_GIT_COMMIT_SHA:f.sha}).dirty).toBe(true);
+  });
 });
+
+function configFixture(){
+  const f=fixture();writeFileSync(join(f.dir,'vercel.json'),JSON.stringify({buildCommand:'pnpm build:web',framework:'vite'}));
+  const git=(args:string[])=>execFileSync('git',args,{cwd:f.dir,encoding:'utf8',stdio:'pipe'}).trim();
+  git(['add','vercel.json']);git(['-c','user.name=TIMOZA Fixture','-c','user.email=fixture@timoza.invalid','commit','-qm','config fixture']);
+  return{dir:f.dir,sha:git(['rev-parse','HEAD'])};
+}
