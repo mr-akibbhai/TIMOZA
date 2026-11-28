@@ -44,6 +44,8 @@ Only public Supabase client configuration belongs in frontend builds. Environmen
 
 The production application is [timoza.vercel.app](https://timoza.vercel.app/). Exact deployed commit metadata and a fresh browser smoke test must pass after the stabilization push before that revision is described as deployed. GitHub's existing integration is used; no broad Vercel team authorization or blocked token helper is used.
 
+The first stabilization deployment matched `c960f0afacdc001c058c40d8010a9abfdfbd3efb` but still reported dirty source. Source metadata therefore includes tracked path/change summaries, untracked-file counts and hosting-flag presence for diagnosis. It exposes no file contents, untracked filenames or environment values. The integrity assertion remains strict; deployment success alone does not establish a verified source build.
+
 The owner still needs to confirm TIMOZA's Supabase Site URL and exact production redirect while preserving localhost URLs. SMTP, email confirmation, passwords and templates remain unchanged. Real registration, verification email, login/recovery and authenticated cross-device/offline conflict acceptance require the owner's own account. Automated local identities and RLS fixtures do not replace those checks.
 
 Android emulator execution remains deferred by the owner. Physical Android widget, notification, reboot and clock-change behavior, Windows sleep/wake, monitor/DPI changes and startup behavior need physical acceptance. Android debug builds are testing artifacts, not release APKs.
