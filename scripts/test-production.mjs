@@ -8,6 +8,7 @@ const response = await fetch(origin+'/version.json',{cache:'no-store'});
 assert.equal(response.status,200); const version = await response.json();
 assert.equal(version.commit,expected); assert.equal(version.dirty,false);
 const current=JSON.parse(await readFile('package.json','utf8')); assert.equal(version.version,current.version);
+assert.deepEqual(version.cloudConfig,{urlPresent:true,publicKeyPresent:true,projectMatches:true},'Production cloud build inputs are incomplete or do not identify TIMOZA; values remain redacted');
 const browser=await chromium.launch(); const context=await browser.newContext(); const page=await context.newPage();
 const errors=[]; page.on('pageerror',e=>errors.push(e.message));
 try {

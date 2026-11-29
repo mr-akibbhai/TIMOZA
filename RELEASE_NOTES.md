@@ -1,3 +1,15 @@
+# TIMOZA 1.2.1 candidate — 30 November 2026
+
+Keep your time visible. Keep your progress moving.
+
+- Reject private Supabase keys even when pasted with whitespace, quotes or a Bearer prefix, and reject invalid key formats before bundling or SDK initialization. Normalize public configuration at the client boundary.
+- Require the dedicated TIMOZA project and a public publishable/anon key for hosted Production and release-candidate builds. Missing configuration fails before producing a new bundle; error messages never include key values.
+- Include only cloud-input presence/project-match booleans in source metadata, so deployment readiness can be inspected without revealing values. These booleans do not claim successful authentication or synchronization.
+- Preserve optional local/offline builds, all task UUIDs, SQLite/IndexedDB stores, synchronization queues and existing task/note features. No database migration is required.
+- Await the initial Electron document in automated launchers before starting the existing feature assertions. A controlled 6.5-second startup delay reproduces the original setup race; assertions and time limits remain unchanged.
+
+Production account, email and cross-device acceptance must be verified separately. This is a review candidate; it is not a signed or publicly published binary release.
+
 # TIMOZA 1.2.0 candidate
 
 Keep your time visible. Keep your progress moving.

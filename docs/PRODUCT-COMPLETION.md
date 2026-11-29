@@ -1,4 +1,8 @@
-# TIMOZA 1.2.0 validation and delivery
+# TIMOZA product validation
+
+The current 1.2.1 candidate and remaining acceptance gates are recorded in [final validation](FINAL-VALIDATION.md). The 1.2.0 evidence below is retained as historical delivery history.
+
+## TIMOZA 1.2.0 validation and delivery
 
 Keep your time visible. Keep your progress moving.
 

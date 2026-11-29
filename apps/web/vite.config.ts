@@ -1,5 +1,5 @@
 import { defineConfig, loadEnv } from "vite";
-import { assertPublicClientKey } from "../../packages/sync/src/public-config";
+import { assertPublicClientKey, assertTimozaProductionConfig } from "../../packages/sync/src/public-config";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { fileURLToPath, URL } from "node:url";
@@ -10,6 +10,8 @@ export default defineConfig(({ mode }) => {
     "VITE_",
   );
   assertPublicClientKey(env.VITE_SUPABASE_ANON_KEY ?? "");
+  if (process.env.VERCEL_ENV === "production")
+    assertTimozaProductionConfig(env.VITE_SUPABASE_URL, env.VITE_SUPABASE_ANON_KEY);
   return {
     root: fileURLToPath(new URL(".", import.meta.url)),
     envDir: fileURLToPath(new URL("../..", import.meta.url)),
@@ -17,6 +19,20 @@ export default defineConfig(({ mode }) => {
     plugins: [
       react(),
       tailwindcss(),
+      {
+        name: "timoza-public-cloud-readiness",
+        generateBundle() {
+          this.emitFile({
+            type: "asset",
+            fileName: "cloud-config-status.json",
+            source: JSON.stringify({
+              urlPresent: !!env.VITE_SUPABASE_URL?.trim(),
+              publicKeyPresent: !!env.VITE_SUPABASE_ANON_KEY?.trim(),
+              projectMatches: env.VITE_SUPABASE_URL?.trim().replace(/\/$/, "") === "https://sbgltlkcubgwfsxrdeln.supabase.co",
+            }) + "\n",
+          });
+        },
+      },
       {
         name: "dev-csp",
         transformIndexHtml(html, ctx) {

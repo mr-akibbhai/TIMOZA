@@ -1,13 +1,15 @@
 {
   "name": "timoza",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "private": true,
   "type": "module",
   "packageManager": "pnpm@11.25.0",
   "scripts": {
     "dev": "vite --config apps/web/vite.config.ts --host 127.0.0.1",
     "build": "tsc --noEmit && pnpm build:web && node scripts/build-desktop.mjs",
+    "build:production": "node scripts/check-production-env.mjs && pnpm build",
     "build:web": "vite build --config apps/web/vite.config.ts && node scripts/write-version.mjs && node scripts/prepare-pwa.mjs",
+    "build:web:production": "node scripts/check-production-env.mjs && pnpm build:web",
     "build:desktop": "node scripts/build-desktop.mjs",
     "desktop": "electron apps/desktop",
     "dist:win": "electron-builder --config apps/desktop/electron-builder.yml --win nsis --x64 --publish never",

@@ -23,7 +23,7 @@ jobs:
       - run: node node_modules/electron/install.js
       - run: pnpm lint
       - run: pnpm test --maxWorkers=2
-      - run: pnpm build
+      - run: pnpm build:production
         env:
           VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
           VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
@@ -58,7 +58,7 @@ jobs:
           distribution: temurin
           java-version: 21
       - run: pnpm install --frozen-lockfile
-      - run: pnpm build:web
+      - run: pnpm build:web:production
         env:
           VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
           VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}

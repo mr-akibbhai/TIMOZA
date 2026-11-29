@@ -1,4 +1,5 @@
 import { test, expect, _electron as electron } from "@playwright/test";
+import { waitForInitialDocument } from "../desktop/readiness";
 test("configured cloud SDK initializes inside the sandbox and displays the actual Auth form", async () => {
   test.skip(
     !process.env.TIMOZA_CLOUD_SMOKE_APP,
@@ -13,6 +14,7 @@ test("configured cloud SDK initializes inside the sandbox and displays the actua
     },
   });
   try {
+    await waitForInitialDocument(app);
     await expect
       .poll(() =>
         app

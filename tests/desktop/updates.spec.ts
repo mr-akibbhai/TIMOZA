@@ -1,10 +1,12 @@
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test';
 import { mkdir, mkdtemp } from 'node:fs/promises';
 import { resolve } from 'node:path';
+import { waitForInitialDocument } from './readiness';
 let app: ElectronApplication, page: Page;
 test.beforeEach(async () => {
   await mkdir(resolve('.tmp'), { recursive:true }); const profile=await mkdtemp(resolve('.tmp/update-desktop-'));
   app=await electron.launch({ ...(process.env.TIMOZA_PACKAGED==='1'?{executablePath:resolve(process.env.TIMOZA_TEST_EXECUTABLE??'release/win-unpacked/TIMOZA.exe'),args:[]}:{args:[resolve('apps/desktop')]}),env:{...process.env,TIMOZA_TEST:'1',TIMOZA_TEST_DATA:profile} });
+  await waitForInitialDocument(app);
   await expect.poll(()=>app.windows().some(w=>w.url().startsWith('file:')&&!w.url().includes('#'))).toBe(true);
   page=app.windows().find(w=>w.url().startsWith('file:')&&!w.url().includes('#'))!;
   await expect(page.getByRole('button',{name:'Add Note',exact:true})).toBeVisible();

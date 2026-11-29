@@ -4,7 +4,7 @@
 
 A TypeScript productivity workspace for **Timoza Web**, **Timoza Desktop** and Android, with **Timoza Mini** widgets. Named sticky notes hold multiple tasks with independent deadlines/countdowns. Web/Android IndexedDB and Desktop SQLite share a durable, conflict-aware Supabase synchronization model.
 
-The current 1.2.0 candidate adds Android/Kotlin integration, native reminders/widgets, verified-update preparation and release-candidate workflows. Public binary releases and production signing are deferred by the owner. Build, test, deployment and live-account acceptance are reported separately in [product completion](docs/PRODUCT-COMPLETION.md).
+The current 1.2.1 candidate hardens public cloud configuration and rejects incomplete hosted Production builds. It retains the Android/Kotlin integration, native reminders/widgets, verified-update preparation and release-candidate workflows from 1.2.0. Public binary releases and production signing are deferred by the owner. Build, test, deployment and live-account acceptance are reported separately in [final validation](docs/FINAL-VALIDATION.md).
 
 Guides: [features](docs/FEATURES.md), [Windows installation](docs/WINDOWS.md), [Android](docs/ANDROID.md), [accounts](docs/ACCOUNT-GUIDE.md), [updates/recovery](docs/UPDATES.md), [troubleshooting](docs/TROUBLESHOOTING.md) and [privacy](docs/PRIVACY.md).
 
@@ -40,11 +40,11 @@ For Android, run `pnpm android:debug` with JDK 21 and SDK Platform 36 configured
 
 ## Cloud configuration
 
-The dedicated TIMOZA project is **`sbgltlkcubgwfsxrdeln`**. Four versioned migrations are applied and verified, including the sticky-desk tables and protected RPC. Email/Password, required email verification, a 12-character password minimum and exact local redirects are configured. The public client key is saved in ignored `.env`. Do not create a duplicate project or use another project's database or credentials.
+The dedicated TIMOZA project is **`sbgltlkcubgwfsxrdeln`**. The 28 November hosted review verified four applied migrations, including the sticky-desk tables and protected RPC. Public Auth settings checked on 30 November confirm Email/Password and required email verification. The 12-character password minimum and local redirects were last reviewed on 26 November; a fresh administrative review is pending. The public client key is saved in ignored `.env`. Do not create a duplicate project or use another project's database or credentials.
 
 Applied migration files are `20261125223631_timoza_initial.sql`, `20261125223636_harden_sync.sql`, `20261125223841_foreign_key_indexes.sql` and `20261127191925_sticky_desk.sql`; do not reapply them. Vite reads the repository environment through its explicit `envDir` and rejects private keys before bundling. Live registration/email/recovery and signed-in cross-device acceptance await the user's own registration; automated and live verification are reported separately in `docs/VALIDATION.md`.
 
-The sticky-desk extension was applied after explicit resume approval on 28 November. Live verification confirms 16 RLS tables, 28 foreign keys, no missing FK indexes, private validators, owner policies and denied anonymous task/workspace/card reads. Local SQLite/IndexedDB data and UUIDs are preserved. Real account/email and cross-client sync acceptance remain pending the user's personal registration.
+The sticky-desk extension was applied after explicit resume approval on 28 November. That hosted review confirmed 16 RLS tables, 28 foreign keys, no missing FK indexes, private validators and owner policies. Fresh anonymous task/workspace/card reads were denied on 30 November. Local SQLite/IndexedDB data and UUIDs are preserved. Real account/email and cross-client sync acceptance remain pending the user's personal registration.
 
 ```dotenv
 VITE_SUPABASE_URL=https://sbgltlkcubgwfsxrdeln.supabase.co

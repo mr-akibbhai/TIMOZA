@@ -1,5 +1,7 @@
 # Dedicated TIMOZA cloud setup
 
+Fresh public-service checks on 30 November 2026: the existing public configuration reaches TIMOZA Auth (200), Email/Password signup is enabled with confirmation required, and anonymous REST reads of tasks/workspaces/task cards are denied (401). These checks create no accounts, send no email and write no data. The custom administrative MCP connection is currently unavailable; dated schema and dashboard configuration records below have not been reverified through it. See [final validation](FINAL-VALIDATION.md) for the current acceptance boundary.
+
 Use only the existing TIMOZA project `sbgltlkcubgwfsxrdeln` at `https://sbgltlkcubgwfsxrdeln.supabase.co`. The first three migrations were verified on 26 November; `20261127191925_sticky_desk.sql` was applied and verified after explicit resume approval on 28 November. All four are live. Official MCP OAuth uses only projects:read, database:read and database:write; secrets:read was explicitly excluded. The public client key was read from the project's Connect dialog and saved only to ignored `.env`.
 
 | Hosted version | Local file                                                   |
@@ -16,7 +18,7 @@ The following records current configuration and the boundaries for future change
 1. Inspect only TIMOZA's schema/history before future migrations. The four migrations above are already applied; do not create a duplicate project or reset the database. See `RECOVERY.md` for forward-migration and recovery boundaries.
 2. Email/Password signup, required email confirmation and the minimum password length of 12 are already configured. A production sender requires a separately approved SMTP setup.
 3. Local callbacks are already configured. A future approved production deployment needs its exact URL added to the allowlist. Desktop verification/recovery links open the approved web application; after verification the desktop accepts ordinary password login.
-   Current hosted configuration: Email/Password and required email confirmation enabled; minimum password length 12; Site URL `http://127.0.0.1:5173/`; exact redirects `http://127.0.0.1:5173/` and `http://localhost:5173/`. No public production callback is guessed or configured.
+   Last verified dashboard configuration (26 November): Email/Password and required email confirmation enabled; minimum password length 12; Site URL `http://127.0.0.1:5173/`; exact redirects `http://127.0.0.1:5173/` and `http://localhost:5173/`. The current production callback allowlist still requires an authenticated dashboard check; no setting is guessed or changed to satisfy a test.
 
    The Free project uses default Supabase emails. This client-only app uses the supported implicit email callback flow: the SDK consumes fragment tokens, clears the fragment and emits PASSWORD_RECOVERY. Fragments are not sent to the web server, and the app uses no-referrer/CSP protections. This allows a desktop-requested email to open in the browser without a missing PKCE verifier. MCP developer OAuth remains PKCE and is unrelated to application login. See [Supabase implicit flow](https://supabase.com/docs/guides/auth/sessions/implicit-flow).
 

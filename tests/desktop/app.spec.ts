@@ -7,16 +7,20 @@ import {
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { waitForInitialDocument } from "./readiness";
 let app: ElectronApplication;
 let userData: string;
 test.describe.configure({ mode: "serial" });
-const launch = () =>
-  electron.launch({
+const launch = async () => {
+  app = await electron.launch({
     ...(process.env.TIMOZA_PACKAGED === "1"
       ? { executablePath: resolve(process.env.TIMOZA_TEST_EXECUTABLE ?? "release/win-unpacked/TIMOZA.exe"), args: [] }
       : { args: [resolve("apps/desktop")] }),
     env: { ...process.env, TIMOZA_TEST: "1", TIMOZA_TEST_DATA: userData },
   });
+  await waitForInitialDocument(app);
+  return app;
+};
 test.beforeAll(async () => {
   userData = await mkdtemp(join(tmpdir(), "timoza-electron-test-"));
   app = await launch();

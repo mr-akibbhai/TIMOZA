@@ -127,6 +127,8 @@ export class SyncEngine {
   }
 }
 export function configuredClient(url?: string, key?: string) {
+  url = url?.trim();
+  key = key?.trim();
   if (key) assertPublicClientKey(key);
   return url && key
     ? createClient(url, key, {

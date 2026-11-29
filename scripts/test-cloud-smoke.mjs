@@ -9,7 +9,7 @@ const target = await mkdtemp(join(root, ".tmp", "timoza-cloud-smoke-"));
 const env = {
   ...process.env,
   VITE_SUPABASE_URL: "https://timoza-sdk-validation.invalid",
-  VITE_SUPABASE_ANON_KEY: "public-test-key-for-sdk-initialization-only",
+  VITE_SUPABASE_ANON_KEY: "sb_publishable_sdk_test_fixture",
 };
 const built = spawnSync(
   process.execPath,

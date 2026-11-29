@@ -1,6 +1,15 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
 const { version } = JSON.parse(await readFile('package.json','utf8'));
+let cloudConfig = { urlPresent: false, publicKeyPresent: false, projectMatches: false };
+try {
+  const input = JSON.parse(await readFile('apps/web/dist/cloud-config-status.json', 'utf8'));
+  const fields = Object.keys(cloudConfig);
+  if (fields.some(key => typeof input[key] !== 'boolean')) throw Error('Invalid readiness flags');
+  cloudConfig = Object.fromEntries(fields.map(key => [key, input[key]]));
+} catch (error) {
+  if (error.code !== 'ENOENT') throw Error('Invalid public cloud readiness metadata');
+}
 const hostedCommit = process.env.VERCEL_GIT_COMMIT_SHA || null;
 if (hostedCommit && !/^[a-f0-9]{40}$/.test(hostedCommit)) throw Error('Invalid source commit metadata');
 const hosted = process.env.VERCEL === '1' && !!hostedCommit;
@@ -34,4 +43,4 @@ try {
 if (hosted && revision && revision !== hostedCommit) throw Error('Hosted commit does not match the checkout');
 const commit = hosted ? hostedCommit : revision;
 if (commit && !/^[a-f0-9]{40}$/.test(commit)) throw Error('Invalid source commit metadata');
-await writeFile('apps/web/dist/version.json', JSON.stringify({ product:'TIMOZA', version, commit, dirty, sourceStatus })+'\n');
+await writeFile('apps/web/dist/version.json', JSON.stringify({ product:'TIMOZA', version, commit, dirty, sourceStatus, cloudConfig })+'\n');

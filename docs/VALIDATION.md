@@ -1,6 +1,6 @@
 # TIMOZA validation and delivery status
 
-For the current coordinated 1.2.0 delivery, use [Product completion](PRODUCT-COMPLETION.md). Records below and the Phase 1/1.1 reports are historical evidence, not assumptions about the current checkout or a claim of live account acceptance.
+For the current 1.2.1 candidate, use [final validation](FINAL-VALIDATION.md). The earlier 1.2.0 delivery is retained in [Product completion](PRODUCT-COMPLETION.md). Records below and the Phase 1/1.1 reports are historical evidence, not assumptions about the current checkout or a claim of live account acceptance.
 
 Current local 1.1.0 multi-task notes candidate: see [implementation, preservation, tests and acceptance](MULTI-TASK-NOTES.md). This extends the uncommitted Windows Phase 1 work; it is not a production deployment or a live-authentication acceptance claim.
 

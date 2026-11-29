@@ -2,6 +2,7 @@ import { _electron as electron, expect, test, type ElectronApplication, type Pag
 import { mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { waitForInitialDocument } from "./readiness";
 
 let app: ElectronApplication, dashboard: Page, userData: string;
 const launch = async (hidden = false) => {
@@ -11,6 +12,7 @@ const launch = async (hidden = false) => {
       : { args: [resolve("apps/desktop"), ...(hidden ? ["--hidden"] : [])] }),
     env: { ...process.env, TIMOZA_TEST: "1", TIMOZA_TEST_DATA: userData },
   });
+  await waitForInitialDocument(app);
   await expect.poll(() => app.windows().some((w) => w.url().startsWith("file:") && !w.url().includes("#"))).toBe(true);
   dashboard = app.windows().find((w) => w.url().startsWith("file:") && !w.url().includes("#"))!;
   await dashboard.waitForLoadState("domcontentloaded");
