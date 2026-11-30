@@ -1,6 +1,6 @@
 # Architecture
 
-The 1.2.0 candidate extends this model with native multi-task workspace windows, Android integrations and signed-update preparation. See [product completion](PRODUCT-COMPLETION.md) for executed validation versus outstanding acceptance.
+The 1.2.1 Windows/Web candidate retains native multi-task workspace windows, offline-first persistence and signed-update preparation. Android integrations below describe preserved architecture and are outside this release's development/validation scope. See [product completion](PRODUCT-COMPLETION.md) for executed validation versus outstanding acceptance.
 
 ## Platform extensions
 
@@ -21,6 +21,8 @@ Countdowns compute deadline minus `Date.now()` on every visible tick. They never
 Recurring series hold their template and rule. Each generated task is an individual occurrence. UUIDv5(series UUID, local date key) is stable across devices, and PostgreSQL additionally enforces unique owner/series/date keys. Maintenance catches missed occurrences and extends a 90-day horizon, bounded to 500 generated occurrences per pass. Monthly day 31 clamps to a shorter month's last day. Skips are persisted as both a cancelled occurrence and a series exception.
 
 ## Persistence
+
+SQLite file export uses a flushed, exclusively created temporary sibling and atomic replacement. Transient Windows sharing/permission failures receive bounded retries (860ms total); the destination is never deleted as a workaround. If a save fails permanently, the command throws and the previous in-memory account row is restored, matching the unchanged durable file. Other accounts and all existing storage paths/schema remain unchanged.
 
 The renderer only knows `Repository.read/execute/subscribe`. Browser commands run inside one Dexie IndexedDB read/write transaction. Desktop commands run in Electron main, through a restricted preload bridge, against SQLite via SQL.js. SQLite snapshots are exported to a temporary file and atomically renamed after transactions. The local workspace is a versioned aggregate containing typed document collections, an outbox and conflicts. This avoids partial writes across task/event/reminder changes. It is optimized for personal workspaces, not millions of records; a future migration can normalize the local snapshot without changing the repository API.
 

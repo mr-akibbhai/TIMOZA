@@ -1,103 +1,89 @@
-# TIMOZA 1.2.1 readiness and acceptance
+# TIMOZA 1.2.1 Windows/Web release-readiness report
 
-Working candidate, 30 November 2026 (Asia/Dhaka). Baseline: `5b3d8c73c1d1d57b9b567c2241f759438b27a5e6`, `main`, https://github.com/mr-akibbhai/TIMOZA. This candidate is not yet committed, pushed or deployed. The requested single final push is held while the critical production configuration/access checkpoint is unresolved.
+30 November 2026, Asia/Dhaka. Audited baseline: clean local and remote `main` at `773abbd51ab44567f3076057b8063786d5fc5821`, repository `https://github.com/mr-akibbhai/TIMOZA`. This report records the release change set and local evidence before its final source commit. The delivery response records the actual final SHA, push, hosted CI and independently verified deployment after they exist; they are not inferred from local passes.
 
-## Implemented changes
+Scope: **Timoza Desktop, Timoza Web and Timoza Mini, version 1.2.1**. Android is outside this release. Its source, configuration and optional workflow definitions remain intact; no Android build, test, emulator action or release preparation was performed.
 
-- Public client configuration accepts public publishable/anon key formats, rejects private keys pasted with whitespace, quotes or a Bearer prefix, and normalizes public inputs before SDK initialization. Regression tests reproduced the original failures before the guard was corrected.
-- Hosted Production and release-candidate builds require the existing TIMOZA project URL and a public key before bundling. `pnpm build:web:production` builds Web; `pnpm build:production` builds Web/Desktop. Optional local/offline builds remain available.
-- Vite emits only three build-input readiness booleans in `cloud-config-status.json`; `version.json` includes the same allowlisted flags. The metadata helper reads this asset without loading the Vite runtime in each Git-provenance subprocess. No URL/key values are copied into these fields.
-- The production verification script retains exact commit, clean-source, application and Auth checks and additionally requires all cloud readiness flags. Desktop assertions, timeouts, production window bounds, storage schemas and task behavior are preserved.
-- Electron test launchers await the initial file document before starting existing feature assertions. A controlled copy of the real app delayed initial window creation by 6.5 seconds: the original five-second window check failed as expected, then document readiness followed by the same five-second checks passed. Application source and installed data were not modified by the diagnostic.
-- Candidate versions are consistent across Web/Desktop and Android's derived version name/code. No cloud migration is required.
+## Confirmed causes and corrections
 
-## Live service observations
+1. **Missing Production configuration:** the authenticated existing Vercel project showed no variables, matching its failed `pnpm build:web:production` preflight. Exactly `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` were saved for Production only, using the dedicated project's already available validated public configuration. No duplicate/unrelated variable was changed and no private key was retrieved.
+2. **Local default Auth URL:** the authenticated TIMOZA Supabase dashboard still had Site URL `http://127.0.0.1:5173/`. The verified production Site URL and exact allowed redirect are now `https://timoza.vercel.app/`; both existing local redirects remain. SMTP, confirmation, password security and templates were not changed.
+3. **CI production coverage gap:** ordinary Windows CI used the optional-cloud build. It now uses `pnpm build:production` with the two already configured public repository variables. Missing/private/wrong-project configuration fails before bundling without printing values.
+4. **Release scope mismatch:** Android jobs previously ran on ordinary pushes. Existing definitions now require explicit manual `include_android=true`. `test:release` excludes only three Android cases in two files; the full test command remains available.
+5. **Packaged runtime coverage gap:** tests previously used `release/win-unpacked`. They now verify/extract each actual Setup/Portable archive and launch that embedded executable, retaining existing assertions, timeouts and profile-isolation checks.
+6. **Reproduced Windows SQLite failure:** the first actual extracted-installer suite passed 25 cases and failed one rapid task-creation case with EPERM replacing `timoza.sqlite`. The writer now creates an exclusive temporary sibling, writes and flushes it, then retries temporary Windows sharing/permission failures for at most 860ms. It never deletes the destination. Permanent failure restores the exact previous in-memory account row and propagates the error. Eight new tests cover real-file/SQLite persistence with injected locks, write/flush failures, other-account preservation and reopening.
+7. **Stale reports:** current documentation no longer labels previously delivered commits as uncommitted or missing variables/callbacks as owner tasks. Dated migration/Phase 1 records remain explicitly historical.
 
-The dedicated local public configuration reaches only `sbgltlkcubgwfsxrdeln`. Read-only checks on 30 November returned:
+## Configuration and cloud boundaries
 
-| Check | Observation |
+Only Vercel `ghumonto/timoza` (`prj_56SUksoiirByuU4j8RkuGXMef31N`) and Supabase `sbgltlkcubgwfsxrdeln` were accessed. Existing Vercel root is the repository root; `vercel.json` selects Vite, guarded web build, `apps/web/dist`, SPA routing and security headers. Git integration tracks `main` and assigns `timoza.vercel.app`. No new project/team, broad connector grant, blocked token helper, billing change or paid service was used.
+
+The scoped Vercel connector returned 403; the existing authenticated dashboard allowed the required project configuration instead. An optional manual redeploy requested an owner identity check and created no deployment. The final authorized Git push uses the existing Git integration. Its actual deployment and production `/version.json` must match the final source SHA before reporting **Deployed/Verified**.
+
+Fresh read-only public checks returned Auth settings HTTP 200, Email/Password signup enabled, confirmation required, and denied anonymous reads of tasks/workspaces/task cards (401 / PostgreSQL 42501). The authenticated Auth URL page showed exactly the production redirect and the two preserved local entries. The Emails page confirmed default templates and custom SMTP not configured; no mail setting was changed. No accounts, emails, hosted records, schemas or storage objects were created or modified.
+
+The existing cloud engine was reviewed for durable queuing, idempotent receipts/CAS, reconnect/retry, stale/conflicting edits and disposal/account isolation. Native auxiliary windows retain the dashboard's account and cannot initialize their own Auth clients. Custom administrative Supabase MCP tools are not exposed in this session; the 28 November schema/RLS/advisor findings in [SECURITY.md](SECURITY.md) are dated evidence, not a fresh administrative database pass. No migration is required or applied.
+
+## Executed validation
+
+| Check | Result |
 | --- | --- |
-| Supabase Auth public settings | HTTP 200; Email/Password enabled; signup enabled; email confirmation required |
-| Real SDK anonymous task/workspace/card reads | Each denied with HTTP 401, PostgreSQL code 42501 (permission denied) |
-| Production app | Existing baseline loads, but the account dialog still displays cloud setup; real signup/login/sync acceptance remains outstanding |
-| Vercel connector project metadata / variable metadata | HTTP 403, scoped requests to the existing TIMOZA project only; no broader team grant requested |
-| Existing authenticated Vercel browser | Correct project ID and production domain confirmed; an account-security setup prompt appeared and was left for the owner |
-| Supabase administrative tools | Custom MCP tools unavailable; the official connection was suggested without assuming connection or granting additional scopes |
+| Frozen lockfile installation | Passed; no dependency/lockfile or version change |
+| Strict TypeScript / unused-code lint | Passed after the SQLite fix |
+| Relevant unit/integration suite | 187 passed, zero failed across 19 files; includes eight new SQLite regression cases |
+| Browser workflows/responsiveness | 26 passed, zero failed; widths 375–1920px |
+| Native Electron development suite | 26 passed, zero failed after the SQLite fix |
+| Built PWA offline reload/create | One passed, zero failed |
+| Isolated real Supabase SDK/Auth form | One passed, zero failed; invalid test-only endpoint, no live account/email |
+| Guarded Web/Electron production build | Passed; both real public fields validated, values redacted |
+| Installer / portable | Both built; 26 actual installer-payload and 26 actual portable-payload cases passed, zero failed; all 25 embedded build files matched in each archive |
+| Isolated packaged 1.2.0 → 1.2.1 data upgrade | Passed; exact preservation of two tasks, four events, 22 queued operations, one conflict and one workspace, including UUIDs and pin preference |
+| Workflow syntax | Actionlint passed; optional ShellCheck/Pyflakes executables unavailable |
+| Production dependency audit | No known vulnerabilities |
+| Complete toolchain audit | One low esbuild and one moderate minimatch advisory; zero high/critical; see SECURITY.md |
+| Private-key/generated-data scan | Source and Web/Desktop bundles passed; staged review repeated before commit |
+| Android | Not run; explicitly outside scope, not counted as passed |
 
-These checks created no account, sent no email and wrote no cloud data. Prior migration/RLS/advisor inspections are historical evidence in `SETUP.md` and `SECURITY.md`; a new authenticated schema/advisor review is not claimed.
+The final local full-suite total is **293 passing test executions, zero failures**, plus the passing upgrade fixture: 187 unit/integration, 26 browser, 26 development Electron, 26 installer-payload, 26 portable-payload, one PWA and one SDK smoke. Three Android-only cases are explicitly excluded. Clean-commit artifact provenance/runtime checks and hosted results are recorded separately in the final delivery evidence.
 
-## Current validation record
+Failure history is retained in ignored logs. The first packaged run's EPERM was a genuine storage failure, now covered by regression tests. One subsequent full unit run passed 186/187 but a Git-provenance fixture exceeded its unchanged 5-second limit during cold filesystem/process work (5.665 seconds); it was rerun without weakening checks or extending timeouts. These earlier failures are not hidden or counted as passing.
 
-Artifact/device results and checksums will be filled in before final delivery.
+## Windows artifacts and data safety
 
-| Check | Current candidate result |
+Artifacts are `release/TIMOZA-Setup-1.2.1.exe` and `release/TIMOZA-Portable-1.2.1.exe`. Generated `.sha256` sidecars and `release/SHA256SUMS.txt` identify the final local binaries. Final source metadata/checksums are reported after the clean-commit rebuild; pre-commit candidates accurately retain dirty provenance. `scripts/verify-windows-artifact.mjs` tests the archives, matches every embedded desktop build file, rejects private-data paths/runtime node_modules and identifies the executable actually launched by tests.
+
+Both executables are unsigned (Authenticode NotSigned). They are local review artifacts, not a public GitHub Release or an authenticated update. The manual workflow prepares unsigned candidates only. No owner signing key/certificate was created or purchased, and no binary was published. Empty pinned updater keys keep untrusted installation blocked; signed two-version update acceptance remains deferred.
+
+Upgrade verification uses the preserved archived 1.2.0 candidate (`b59bd2aab2d66a33f6430d5c39fbabefa466fd6b`, dirty provenance) and the new extracted installer in one disposable fixture profile. It does not overwrite an installed copy or the owner's SQLite database. Interactive NSIS installation/uninstallation and the portable wrapper are distinct from extracted-app execution. Windows Sandbox is unavailable; no unsafe same-identity installation was performed on the host.
+
+## Complete source change inventory
+
+| File | Purpose |
 | --- | --- |
-| Frozen lockfile installation | Passed |
-| TypeScript and unused-code lint | Passed |
-| Unit/integration, SQL/RLS, storage, sync and update security | 182 passed, 0 failed, 20 files; existing timeouts retained |
-| Browser workflows and responsive layouts | 26 passed, 0 failed |
-| Native Electron development suite | 26 passed, 0 failed after launcher readiness correction |
-| Built PWA offline reload/create/persistence | 1 passed, 0 failed |
-| Isolated public SDK initialization and Auth form | 1 passed, 0 failed; invalid test-only endpoint, no live account/email |
-| Controlled initial-window delay diagnostic | Passed; original setup failure reproduced and unchanged assertions passed after document readiness |
-| Production Web/Electron build | Passed with real dedicated public inputs; pre-commit dirty provenance retained |
-| Windows installer/portable archives and packaged suite | Both built; 25 embedded build files match in each, no private-data paths/runtime node_modules; 26 packaged tests passed, 0 failed; both Authenticode signatures are NotSigned |
-| Isolated 1.2.0 → 1.2.1 upgrade | Passed: exact preservation of 2 tasks, 4 history events, 22 queued operations, 1 conflict and 1 workspace; UUIDs and pin preference retained |
-| Android native JVM / lint | 3 JVM tests passed with a fresh task-only rerun; lint task passed with zero errors and 24 app warnings (unchanged native analysis reused) |
-| Android debug APK | Built; version 1.2.1/code 10201, debug signature verified, all 21 bundled Web files matched, no private-data paths |
-| Android instrumentation / startup | Test APK compiled; 4 device tests and bundled-interface startup blocked by emulator debugging authorization; no device tests counted as passed |
-| Workflow validation | Actionlint passed; optional ShellCheck/Pyflakes executables unavailable |
-| Source/bundle private credential and generated-data scan | Passed: 230 source files and 46 Web/Desktop bundle files, zero credential signatures/forbidden source data paths |
+| `apps/desktop/src/atomic-file.ts` | Exclusive/flushed atomic file replacement and bounded Windows lock retries |
+| `apps/desktop/src/sqlite.ts` | Use the writer; restore the previous in-memory account row on rejected save |
+| `tests/unit/sqlite.test.ts` | Eight lock/failure/durability/account-isolation regression cases |
+| `scripts/test-packaged.mjs` | Launch the verified actual installer or portable payload |
+| `package.json` | Explicit Windows/Web unit/integration test command; retain full suite |
+| `.github/workflows/ci.yml` | Guarded public-config build, both packaged checks, Android manual opt-in |
+| `.github/workflows/release-candidate.yml` | Verify both actual Windows payloads; retain optional Android job |
+| `README.md` | Current scope, commands, public configuration and acceptance boundaries |
+| `RELEASE_NOTES.md` | Release-readiness/storage/packaging changes without public-release claims |
+| `docs/ACCOUNT-GUIDE.md` | Saved callbacks and current Web/Desktop account acceptance scope |
+| `docs/ARCHITECTURE.md` | Current scope and durable SQLite replacement behavior |
+| `docs/DEPLOYMENT.md` | Exact target/build/variables/callbacks, CI and verification boundaries |
+| `docs/FINAL-VALIDATION.md` | This current audit, evidence, failures and full change inventory |
+| `docs/PRODUCT-COMPLETION.md` | Corrected causes, retained features and honest delivery/acceptance status |
+| `docs/SECURITY.md` | Current scoped configuration review, audit findings and release boundaries |
+| `docs/SETUP.md` | Verified production/local callbacks and public build configuration |
+| `docs/UPDATES.md` | Correct unsigned candidate workflow description; future signing gate |
+| `docs/VALIDATION.md` | Current Windows/Web interpretation and dated hosted evidence |
+| `docs/WINDOWS.md` | Guarded build and actual extracted-payload validation instructions |
 
-Executed failures remain visible in ignored logs. An initial parallel desktop run passed 23 and failed three (two window-creation waits and one overall timeout). A subsequent sequential run passed 18, failed two initial-window checks and skipped six serial dependents. Traces located both failures before the relevant feature assertions. The corrected suite then passed all 26 without changing expected values, five-second assertions, test timeouts or production code. Unit runs reproduced five original key-validation failures before correction and encountered cold filesystem/Git-subprocess timeouts; the final unchanged-timeout suite passed all 182.
+No unrelated source, `.env`, local database, private credential, generated build/toolchain/profile or installer is included in the source change set. All staged bytes and the final diff are reviewed before the single authorized commit/push. No force-push or published history rewrite is permitted.
 
-The first packaging attempt failed because command-line DNS could not resolve GitHub. A second inline-checksum cache configuration also failed before producing an installer. The installed builder's option handling was inspected; its supported cache-root/seeded-checksum path then built the installer using a project-local copy of the official cached Electron 45.5.0 ZIP, verified against the lockfile-pinned Electron package's checksum (`20155c8b8aa5b1f575f3757bdf21490e0bac2f19a65a26ce9ba99bcf9f2c69bd`). TLS and checksum checks remain enabled. No mirror, security bypass or shared-cache modification was used.
+## Remaining acceptance and owner decisions
 
-No authorized Android device was initially connected. The owner approved resuming the existing disposable `small_phone` emulator. It booted with WHPX acceleration, but ADB reports `unauthorized` even after the owner reported approving once. The same TIMOZA server remained alive throughout. A diagnostic briefly started an additional default server; only the owned emulator was attached, and that extra server was closed. One targeted transport reconnect preserved the server and keys, but the owner reported that no new prompt appeared. No further permission toggles, key injection, authentication disabling or device-data reset was performed. The application candidate was not installed by this attempt because its authorization precondition failed. The app-control inventory also timed out, so the permission screen could not be inspected automatically. The emulator remains available for owner troubleshooting. No Google sign-in or physical-device data access occurred.
+Real registration, verification/recovery email, login/logout and authenticated Web/Desktop synchronization still need the owner's own account. No test account or email is created on their behalf. Default Supabase SMTP is restricted to organization members and currently two messages/hour, as documented by [Supabase](https://supabase.com/docs/guides/auth/auth-smtp); a broadly usable sender requires separately approved SMTP configuration. Confirmation/security settings remain enabled.
 
-The upgrade baseline is the archived local 1.2.0 candidate (`b59bd2aab2d66a33f6430d5c39fbabefa466fd6b`, dirty provenance), not a claim that an installed copy of the verified `5b3d8c7` commit was overwritten. Both versions ran with one disposable fixture profile. Interactive NSIS installation/uninstallation and the portable launcher wrapper remain manual acceptance items; archive/extracted-application checks do not replace them.
-
-## Local candidate artifacts
-
-These files are not published or signed production releases. Windows candidates embed `5b3d8c73c1d1d57b9b567c2241f759438b27a5e6` plus the uncommitted 1.2.1 application changes and accurately report `dirty: true`. A final clean-commit build is required after the outstanding acceptance checkpoint. The release-preparation manifest is unauthenticated and cannot pass the pinned-key updater's production trust gate.
-
-| Artifact | SHA-256 |
-| --- | --- |
-| `release/TIMOZA-Setup-1.2.1.exe` | `0b0691087518789552683ebd66e22ec742a9893634e1181482bb1dc76090716c` |
-| `release/TIMOZA-Portable-1.2.1.exe` | `df98b7abfe584ac286aa5fcdd61e54af5cdc75f127bfb703b3331a2f6b3048ba` |
-| `release/android/TIMOZA-1.2.1-debug.apk` | `de3e54a190a1bdc32caed29ea324657ac9b992a0eb10631ab8fdc7169ee4ebc3` |
-
-`release/TIMOZA-1.2.1-SHA256SUMS.txt` lists all three candidates. Windows SHA sidecars and the Android debug APK sidecar were generated separately. Android's valid development signature does not establish a production signing identity.
-
-## Source change inventory
-
-30 intended files are changed or new; generated artifacts, toolchains, profiles and logs are ignored.
-
-- Shared cloud boundary: `packages/sync/src/public-config.ts`, `packages/sync/src/index.ts`.
-- Build/deployment/version integration: `package.json`, `apps/desktop/package.json`, `apps/web/vite.config.ts`, `vercel.json`, `.github/workflows/release-candidate.yml`, `scripts/check-production-env.mjs`, `scripts/write-version.mjs`, `scripts/test-production.mjs`.
-- Regression/acceptance fixtures: `tests/unit/public-config.test.ts`, `tests/unit/client-config.test.ts`, `tests/unit/production-build.test.ts`, `tests/unit/build-provenance.test.ts`, `tests/desktop/readiness.ts`, the four desktop spec files, `tests/cloud-smoke/sdk.spec.ts`, `scripts/test-cloud-smoke.mjs`.
-- Documentation: `README.md`, `RELEASE_NOTES.md`, `docs/ANDROID.md`, `docs/DEPLOYMENT.md`, `docs/PRODUCT-COMPLETION.md`, `docs/SECURITY.md`, `docs/SETUP.md`, `docs/VALIDATION.md`, this report.
-
-Local `main` remains at `5b3d8c73c1d1d57b9b567c2241f759438b27a5e6`; its remote matched at the initial audit. No candidate commit/push or new CI/deployment/release is claimed. The existing remote is `https://github.com/mr-akibbhai/TIMOZA`. Command-line DNS failed transiently during packaging. Subsequent fresh HTTP checks returned 200 for this GitHub repository, the dedicated Supabase Auth settings and production `/version.json`; production still identifies clean commit `5b3d8c73c1d1d57b9b567c2241f759438b27a5e6`, version 1.2.0. No broad Vercel grant, blocked token helper, duplicate project/team, billing change or other project's data was used.
-
-Local validation used Node 26.13.0; the repository documents Node 24 LTS and CI pins Node 24. The new preflight uses the erasable TypeScript supported by Node 24. Current-candidate hosted CI remains pending the authorized final commit/push; the baseline's hosted Windows/Android run 9 passed.
-
-## Production configuration and owner acceptance
-
-The production origin is https://timoza.vercel.app/. Keep `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` available to Production builds only. Only the existing project's validated public values belong there. No private key or service-role key may enter frontend configuration. No values belong in chat, screenshots, Git or reports.
-
-The Vercel account-security prompt requires the owner's own choice. A fresh browser observation reconfirmed the existing TIMOZA Environments page and the focused “Secure Your Account with 2FA” dialog, with “Set Up Authenticator App” and “Skip Setup.” Neither was clicked. After the owner closes this security flow, inspect only TIMOZA's Production variable names/targets and build settings. Preserve unrelated settings and keep billing disabled. A filtered, ignored upload file containing only the two already validated public build variables is prepared if the official project UI needs an import; values are not printed or reported. The current build's missing cloud initialization must be corrected and verified before the candidate is described as production-ready.
-
-The owner performs registration, email verification/recovery and password entry directly in the application. No test account or email is created/sent on their behalf. Two authenticated clients must verify task create/edit/complete/delete, offline reconnect, replay/deduplication, conflicting edits, session restoration and logout/account separation. Automated mock/embedded-PostgreSQL results are recorded separately from hosted-account acceptance.
-
-Native email callbacks use the Supabase Site URL; Web uses its actual origin. Confirm the exact production Site URL/redirect while preserving localhost URLs. SMTP, verification, password settings and templates require their existing authorization boundary; no setting is weakened to make tests pass.
-
-## Data, release and security boundaries
-
-SQLite, IndexedDB, UUIDs, outbox operations, conflicts and user files are preserved. Upgrade tests use isolated profiles and extracted verified executables. The existing Windows installation is not overwritten to simulate an isolated installer test. Windows Sandbox is unavailable; interactive installer/uninstaller and physical sleep/monitor/startup acceptance remain separately reportable.
-
-Only disposable-emulator tests are authorized; a physical device is not implicitly disposable. ADB/security permission prompts are left to the owner. No authentication protection is disabled. Public Android signing and public Windows/Android binary releases remain deferred. Debug APK signing and unsigned Windows candidates are described accurately. Production automatic updates still require owner release keys and signed two-version acceptance.
-
-The production dependency audit found no known vulnerabilities. The complete toolchain audit retained one low esbuild advisory and one moderate minimatch advisory; the reviewed project does not use the affected serve/glob configuration. See `SECURITY.md` for versions, conditions and source links. No forced major dependency override or audit suppression was added.
-
-Candidate artifacts, checksum files, profiles and diagnostic logs remain in ignored output directories. Final source/staged review must exclude environment files, keys, databases, profiles and generated binaries. No SMSA, school, unrelated Vercel/Supabase project, billing setting or public release is involved.
+Disposable clean-machine installer/uninstaller, physical Windows sleep/wake, monitor/DPI, notification and launch-at-login checks remain manual. Automated emitted wake/display events are not physical hardware acceptance. Signing, public binary publication and signed two-version updates remain deferred. These limits are reported separately from the authorized source push and Web deployment.

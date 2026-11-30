@@ -7,6 +7,10 @@ Keep your time visible. Keep your progress moving.
 - Include only cloud-input presence/project-match booleans in source metadata, so deployment readiness can be inspected without revealing values. These booleans do not claim successful authentication or synchronization.
 - Preserve optional local/offline builds, all task UUIDs, SQLite/IndexedDB stores, synchronization queues and existing task/note features. No database migration is required.
 - Await the initial Electron document in automated launchers before starting the existing feature assertions. A controlled 6.5-second startup delay reproduces the original setup race; assertions and time limits remain unchanged.
+- Validate both installer and portable archives, then launch each extracted packaged application with isolated test profiles. Packaged tests no longer rely on the separate unpacked build folder.
+- Run guarded Web/Desktop production builds in CI with the two dedicated public repository variables. Ordinary pushes validate Windows/Web; existing Android jobs are retained behind an explicit manual opt-in and are outside this release.
+- Correct the existing Vercel project's missing Production variables and the dedicated Supabase project's Site URL/production redirect, retaining localhost development callbacks. No database migration or SMTP/password/verification change is included.
+- Preserve the last durable SQLite state when a file save fails. Write/flush an exclusive temporary sibling, retry transient Windows replacement locks for a bounded interval, and restore the previous in-memory account row on permanent failure. Eight new regression cases cover lock, disk/flush failure, restart and account isolation.
 
 Production account, email and cross-device acceptance must be verified separately. This is a review candidate; it is not a signed or publicly published binary release.
 

@@ -1,6 +1,11 @@
 name: TIMOZA release candidate (manual)
 on:
   workflow_dispatch:
+    inputs:
+      include_android:
+        description: Include the preserved Android candidate (outside the Windows/Web release)
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -22,14 +27,15 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: node node_modules/electron/install.js
       - run: pnpm lint
-      - run: pnpm test --maxWorkers=2
+      - run: pnpm test:release --maxWorkers=2
       - run: pnpm build:production
         env:
           VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
           VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
       - run: pnpm dist:win
-      - run: pnpm test:packaged
       - run: pnpm dist:portable
+      - run: pnpm test:packaged
+      - run: pnpm test:packaged --portable
       - run: node scripts/prepare-release.mjs
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
@@ -42,7 +48,7 @@ jobs:
             release/SHA256SUMS.txt
             release/timoza-update.json
   android:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && inputs.include_android
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4

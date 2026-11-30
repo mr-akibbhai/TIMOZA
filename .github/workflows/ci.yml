@@ -2,6 +2,12 @@ name: TIMOZA validation
 on:
   push:
   pull_request:
+  workflow_dispatch:
+    inputs:
+      include_android:
+        description: Include the preserved Android checks (outside the Windows/Web release)
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -18,9 +24,12 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: node node_modules/electron/install.js
-      - run: pnpm build
+      - run: pnpm build:production
+        env:
+          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
       - run: pnpm lint
-      - run: pnpm test --maxWorkers=2
+      - run: pnpm test:release --maxWorkers=2
       - run: pnpm audit --prod --audit-level high
       - run: pnpm exec playwright install chromium
       - run: pnpm test:e2e
@@ -28,8 +37,12 @@ jobs:
       - run: pnpm test:cloud-smoke
       - run: pnpm test:pwa
       - run: pnpm dist:win
+      - run: pnpm dist:portable
       - run: pnpm test:packaged
+      - run: pnpm test:packaged --portable
+      - run: node scripts/prepare-release.mjs
   android:
+    if: github.event_name == 'workflow_dispatch' && inputs.include_android
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -45,6 +58,7 @@ jobs:
           distribution: temurin
           java-version: 21
       - run: pnpm install --frozen-lockfile
+      - run: pnpm exec vitest run tests/unit/native.test.ts tests/unit/native-hooks.test.tsx
       - run: pnpm build:web
       - run: pnpm exec cap sync android
       - run: bash apps/android/gradlew -p apps/android --no-daemon testDebugUnitTest lintDebug assembleDebug

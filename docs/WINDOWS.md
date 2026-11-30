@@ -18,4 +18,6 @@ The installer keeps the application's identity and data locations. SQLite task d
 
 ## Acceptance and recovery
 
+For the 1.2.1 Windows/Web candidate, run `pnpm build:production` before packaging so both required public TIMOZA fields are validated. `pnpm test:packaged` verifies/extracts the actual Setup archive and launches its payload; `pnpm test:packaged --portable` repeats this for Portable. Neither command installs over an existing application or uses the owner's database. Current results and artifact provenance are recorded in [final validation](FINAL-VALIDATION.md).
+
 See [multi-task acceptance](MULTI-TASK-NOTES.md) and [update recovery](UPDATES.md). Test actual sleep/wake, clock adjustment, multi-monitor removal, mixed DPI, real sign-in/out and Windows logon startup. A packaged Electron test is distinct from interactive installation and hardware acceptance. An existing registration prevents safe same-identity silent installation testing on the host; use a disposable VM for the full install/uninstall wizard. Windows Sandbox is not present on this machine and was not enabled.

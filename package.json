@@ -19,6 +19,7 @@
     "typecheck": "tsc --noEmit",
     "lint": "tsc --noEmit --noUnusedLocals --noUnusedParameters",
     "test": "vitest run",
+    "test:release": "vitest run --exclude tests/unit/native.test.ts --exclude tests/unit/native-hooks.test.tsx",
     "test:e2e": "playwright test",
     "test:desktop": "playwright test --config playwright.desktop.config.ts",
     "test:pwa": "playwright test --config playwright.pwa.config.ts",

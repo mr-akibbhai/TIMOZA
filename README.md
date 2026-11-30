@@ -2,9 +2,9 @@
 
 **Keep your time visible. Keep your progress moving.**
 
-A TypeScript productivity workspace for **Timoza Web**, **Timoza Desktop** and Android, with **Timoza Mini** widgets. Named sticky notes hold multiple tasks with independent deadlines/countdowns. Web/Android IndexedDB and Desktop SQLite share a durable, conflict-aware Supabase synchronization model.
+A TypeScript productivity workspace for **Timoza Web**, **Timoza Desktop** and **Timoza Mini**. Named sticky notes hold multiple tasks with independent deadlines/countdowns. Web IndexedDB and Desktop SQLite share a durable, conflict-aware Supabase synchronization model.
 
-The current 1.2.1 candidate hardens public cloud configuration and rejects incomplete hosted Production builds. It retains the Android/Kotlin integration, native reminders/widgets, verified-update preparation and release-candidate workflows from 1.2.0. Public binary releases and production signing are deferred by the owner. Build, test, deployment and live-account acceptance are reported separately in [final validation](docs/FINAL-VALIDATION.md).
+The **1.2.1 Windows/Web release candidate** retains existing task/note features and hardens production configuration and packaged-app validation. Android source and its optional workflows are preserved, but Android builds, tests and release preparation are outside this release. Public binary publication and production signing remain deferred by the owner. Executed checks, deployment evidence and remaining acceptance boundaries are recorded in [final validation](docs/FINAL-VALIDATION.md).
 
 Guides: [features](docs/FEATURES.md), [Windows installation](docs/WINDOWS.md), [Android](docs/ANDROID.md), [accounts](docs/ACCOUNT-GUIDE.md), [updates/recovery](docs/UPDATES.md), [troubleshooting](docs/TROUBLESHOOTING.md) and [privacy](docs/PRIVACY.md).
 
@@ -24,7 +24,7 @@ Open http://127.0.0.1:5173. No cloud account is required for local use. New work
 Build and launch Windows desktop:
 
 ```powershell
-pnpm build
+pnpm build:production
 pnpm desktop
 ```
 
@@ -36,11 +36,11 @@ pnpm dist:win
 
 The installer is written to `release/TIMOZA-Setup-<version>.exe`. `pnpm dist:portable` creates the portable candidate. These local Windows candidates are unsigned; neither a build nor a normal app launch installs them. Production update authenticity requires the owner's pinned signing key. See [update status](docs/UPDATES.md).
 
-For Android, run `pnpm android:debug` with JDK 21 and SDK Platform 36 configured. It builds a bundled debug APK with native Kotlin widgets/reminders. Release APK generation is blocked until the owner configures signing locally. Debug APKs are not public release artifacts.
+Android is outside this release. Its existing [development guide](docs/ANDROID.md) and source are retained without executing Android builds or tests.
 
 ## Cloud configuration
 
-The dedicated TIMOZA project is **`sbgltlkcubgwfsxrdeln`**. The 28 November hosted review verified four applied migrations, including the sticky-desk tables and protected RPC. Public Auth settings checked on 30 November confirm Email/Password and required email verification. The 12-character password minimum and local redirects were last reviewed on 26 November; a fresh administrative review is pending. The public client key is saved in ignored `.env`. Do not create a duplicate project or use another project's database or credentials.
+The dedicated TIMOZA project is **`sbgltlkcubgwfsxrdeln`**. The 28 November hosted review verified four applied migrations, including sticky-desk tables and the protected RPC; no migration is needed for this release. Public Auth checks on 30 November confirm Email/Password signup and required email verification. The authenticated dashboard now has Site URL `https://timoza.vercel.app/` and that exact allowed redirect, preserving both `http://127.0.0.1:5173/` and `http://localhost:5173/`. SMTP, password security and email templates were not changed. The public client key is saved in ignored `.env` and the existing Vercel project's Production configuration.
 
 Applied migration files are `20261125223631_timoza_initial.sql`, `20261125223636_harden_sync.sql`, `20261125223841_foreign_key_indexes.sql` and `20261127191925_sticky_desk.sql`; do not reapply them. Vite reads the repository environment through its explicit `envDir` and rejects private keys before bundling. Live registration/email/recovery and signed-in cross-device acceptance await the user's own registration; automated and live verification are reported separately in `docs/VALIDATION.md`.
 
@@ -81,18 +81,20 @@ Local and signed-in workspaces are isolated. Signing in opens that account's clo
 | `pnpm typecheck`                        | Strict TypeScript validation                                                |
 | `pnpm lint`                             | TypeScript unused-code/import lint checks                                   |
 | `pnpm test`                             | Domain, IndexedDB, simulated sync, and actual embedded PostgreSQL/RLS tests |
+| `pnpm test:release`                     | Relevant Windows/Web unit/integration tests; three Android-only cases excluded explicitly |
 | `pnpm exec playwright install chromium` | Install browser test runtime                                                |
 | `pnpm test:e2e`                         | Chromium application workflow tests                                         |
 | `pnpm test:desktop`                     | Real Electron integration tests, after `pnpm build`                         |
 | `pnpm test:pwa`                         | Built app-shell/offline service-worker tests                                |
 | `pnpm build:web`                        | Production web output in `apps/web/dist`                                    |
 | `pnpm build`                            | Typecheck, production web output and Electron bundle                        |
+| `pnpm build:production`                 | Require valid TIMOZA public configuration, then build Web and Desktop       |
 | `pnpm desktop`                          | Run built Electron app                                                      |
 | `pnpm dist:win`                         | Build NSIS Windows installer                                                |
 
 Keyboard: **Ctrl+K** focuses search; **Ctrl+Enter** opens a task; **Escape** closes a dialog.
 
-The additional `pnpm test:packaged` command runs the desktop suite against the packaged executable after `pnpm dist:win`.
+After building the artifacts, `pnpm test:packaged` verifies/extracts the actual installer and runs the desktop suite against its embedded executable. `pnpm test:packaged --portable` does the same for the portable archive. Both use isolated test profiles; neither runs the installer wizard or overwrites the installed user's database.
 `pnpm test:cloud-smoke` builds an isolated variant with invalid public test configuration and verifies that the real Supabase SDK and sign-in form initialize inside sandboxed Electron. It does not contact a real project or validate live authentication.
 
 ## Repository
@@ -120,4 +122,4 @@ Desktop reminders run while the app remains in the Windows tray, including with 
 
 English is the active locale. English and Bangla resource dictionaries establish the localization boundary; full Bangla UI translation is not enabled yet.
 
-See [architecture](docs/ARCHITECTURE.md), [security](docs/SECURITY.md), and [deployment](docs/DEPLOYMENT.md). Production deployment requires explicit approval.
+See [architecture](docs/ARCHITECTURE.md), [security](docs/SECURITY.md), and [deployment](docs/DEPLOYMENT.md). The owner authorized deployment to the existing TIMOZA Vercel project; that does not authorize public binary releases or paid services.

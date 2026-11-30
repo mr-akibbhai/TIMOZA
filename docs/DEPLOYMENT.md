@@ -1,42 +1,64 @@
-# Deployment preparation
+# TIMOZA Windows/Web deployment
 
-Current target: existing `ghumonto/timoza`, repository `mr-akibbhai/TIMOZA`, branch `main`, public production origin `https://timoza.vercel.app/`. Do not create a duplicate project or request broad team access. The Git integration deploys verified pushed commits; inspect the GitHub Vercel status and independently compare production `/version.json` to the pushed SHA using `node scripts/test-production.mjs <sha>`. This check uses an isolated local workspace, not an authenticated production test account. See [Account callbacks](ACCOUNT-GUIDE.md) and [current delivery evidence](PRODUCT-COMPLETION.md).
+Release scope: **1.2.1**, Timoza Web, Timoza Desktop and Timoza Mini. Android source/configuration is retained but is outside this release. Current executed evidence is in [final validation](FINAL-VALIDATION.md).
 
-## Web / Vercel
+## Existing production target
 
-`vercel.json` sets the build command to `pnpm build:web:production`, output to `apps/web/dist`, SPA fallback and security headers. Use the repository root as the Vercel project directory. Keep `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` available to Production builds only, as directed by the owner. The gate requires the dedicated project's URL and a public publishable/anon key; missing fields, a different project or private credentials fail before bundling. Errors name settings without printing values. Build with pnpm 11.25.0 and Node 24 LTS. Keep the Supabase service-role key and VAPID private key out of Vercel client variables.
+- Repository: `mr-akibbhai/TIMOZA`, branch `main`.
+- Vercel: `ghumonto/timoza`, project `prj_56SUksoiirByuU4j8RkuGXMef31N`, Hobby plan.
+- Production origin: `https://timoza.vercel.app/`.
+- Supabase: only `sbgltlkcubgwfsxrdeln`.
 
-`pnpm build:production` runs the same preflight before building Web and Desktop. Ordinary `pnpm build` retains optional offline-only local/CI behavior. The Vite configuration also enforces the gate when `VERCEL_ENV=production`. Release-candidate jobs use the guarded commands. Node 24's native TypeScript support runs the small shared validation module; no new runtime dependency is installed.
+Do not create another project, use the blocked token helper, request broad team access or change billing. The existing Git integration tracks `main` and assigns the production domain. The authorized final push is the deployment trigger; a successful push alone is not deployment verification.
 
-`version.json` includes `cloudConfig.urlPresent`, `publicKeyPresent` and `projectMatches`, never the values. These identify build-input readiness, not successful account/email/sync acceptance. Production verification still requires exact commit/clean provenance, a working account form and live owner-driven acceptance.
+## Configuration
 
-Before deployment: run typecheck, unit/integration, Chromium workflows and built PWA offline tests. After deployment, confirm the exact HTTPS redirect in TIMOZA Auth and verify Auth, storage persistence, offline refresh and multi-device conflicts. The existing Git integration may deploy `main` after the authorized final push; no duplicate project or custom domain is needed.
+Keep the Vercel root directory at the repository root. `vercel.json` specifies `pnpm build:web:production`, output `apps/web/dist`, Vite, SPA fallback and security headers. Use pnpm 11.25.0; CI uses Node 24 LTS. The current Vercel project uses Node 26.x and local validation used Node 26.13.0.
 
-## Windows
+On 30 November 2026, the authenticated TIMOZA dashboard had no variables. The two correct variables were saved as Config values for **Production only**, with one entry per name:
+
+- `VITE_SUPABASE_URL`
+- `VITE_SUPABASE_ANON_KEY`
+
+Only the dedicated project's validated public configuration was supplied. No private/service-role key, token, database password or unrelated variable was retrieved or changed. Vite public variables are necessarily present in the client bundle; they are not authorization secrets. RLS and Auth enforce access. Values must still stay out of reports, logs and committed environment files.
+
+`scripts/check-production-env.mjs` explicitly loads the repository's production Vite environment and calls the shared public-key/project guard. `pnpm build:web:production` and `pnpm build:production` fail clearly before bundling if either field is missing, the URL identifies another project, or a private/invalid key is supplied. Vite also enforces this on Vercel Production. Ordinary local builds retain optional offline-only behavior.
+
+The scoped Vercel connector returned 403. The existing authenticated project dashboard was used instead, without expanding connector access. A manual redeploy requested an owner identity check; no code/email was requested or entered and no redeploy was created by that attempt. Normal deployment through the existing Git integration remains the intended path.
+
+## Auth callbacks
+
+The dedicated Supabase dashboard was inspected and saved on 30 November:
+
+- Site URL: `https://timoza.vercel.app/`.
+- Allowed redirects: `https://timoza.vercel.app/`, `http://127.0.0.1:5173/`, `http://localhost:5173/`.
+
+Both existing local entries were preserved. No SMTP, password, email-confirmation, template, schema, user or record change was made. Desktop-requested email links use the approved Site URL; Web uses its origin. Default free email restrictions and owner-driven account acceptance remain in [setup](SETUP.md).
+
+## Windows and CI
 
 ```powershell
 pnpm install --frozen-lockfile
+pnpm lint
+pnpm test:release
 pnpm build:production
+pnpm test:e2e
 pnpm test:desktop
+pnpm test:cloud-smoke
+pnpm test:pwa
 pnpm dist:win
+pnpm dist:portable
+pnpm test:packaged
+pnpm test:packaged --portable
+node scripts/prepare-release.mjs
 ```
 
-NSIS produces `release/TIMOZA-Setup-<version>.exe`, a per-user installer with a directory picker and desktop shortcut. Launch-at-login remains opt-in through Widget preferences or the tray. Review candidates are unsigned: signing needs your own certificate and protected CI secrets. A successful installer build is distinct from executing the installer, validating an installed/uninstalled copy, and code signing.
+CI uses the same guarded production build with the two public repository variables. The full `pnpm test` command is retained; `test:release` explicitly excludes three cases in the two Android-only files. Existing Android jobs are preserved and run only on a manual dispatch with `include_android=true`. No Android build or test is part of the current validation.
 
-Test the installed app on a clean Windows user profile before distributing it. Validate tray behavior, moving between monitors, native notification display, Windows launch-at-login, sleep/resume and retention after app upgrade. Tests use isolated temporary profiles and do not change the user's startup configuration.
+Both Windows targets use `--publish never`. Validation has read-only repository permissions; the manual candidate workflow uploads unsigned build artifacts for review without creating tags, GitHub Releases or deployments. Signing and public binary publication remain deferred. The updater refuses untrusted installation without a pinned owner key.
 
-The dist:win command explicitly uses --publish never. CI has contents: read permissions and supplies no publishing token. electron-builder 26 otherwise attempts implicit publishing under CI; the first hosted validation built the installer but failed at that unauthorized publishing stage because no token existed. The explicit flag prevents that stage. A public release requires a separate approved workflow.
+## Verification boundary
 
-## Source control / CI
+After the authorized push, compare remote `main` to the local SHA, await its Windows CI result and Vercel status, then run `node scripts/test-production.mjs <pushed-sha>`. The production check requires HTTP 200, exact clean source metadata, all three public-config readiness flags, a working Auth form, local note/task creation and offline/reload persistence in an isolated browser context. It creates no cloud account, email or cloud task.
 
-The approved remote is `https://github.com/mr-akibbhai/TIMOZA`, branch `main`. Preserve its existing history. Source commit/push follows staged review and passing local checks; record the actual matching remote hash in the delivery response. For this final candidate, the owner requested one final commit/push and a hold if a critical blocker prevents safe completion. Personal email/account and transport acceptance remain explicit release blockers. Never force-push. The included Windows validation workflow runs lint, builds and automated checks without publicly releasing the installer. `.env`, credentials, databases, binaries and test profiles are ignored.
-
-## Release gates
-
-- All executed checks are listed in `docs/VALIDATION.md`.
-- Dedicated hosted Supabase migration reviewed and applied.
-- Registration, verification, login, reset, sign-out and session refresh tested against TIMOZA.
-- Web/Desktop same-account synchronization and genuine concurrent-edit review tested live.
-- Optional enhancement: a closed-browser Web Push scheduler requires separate server configuration and acceptance; local browser/native reminders do not depend on it.
-- Installer signing and clean-machine installation verified.
-- Explicit production deployment approval received.
+Real registration, verification/recovery email, authenticated Web/Desktop synchronization and concurrent offline conflicts need the owner's own account. Local SQL/RLS and simulated transport tests are reported separately. Clean-machine installation/uninstallation, actual monitor/DPI/sleep/startup behavior and signed two-version updates remain manual acceptance; do not substitute extracted-app tests for those checks.

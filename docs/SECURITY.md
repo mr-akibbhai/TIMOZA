@@ -12,7 +12,7 @@
 
 ## Hosted advisor review
 
-Hosted schema/advisor statements below describe their dated prior inspections. On 30 November the custom Supabase MCP tools were unavailable, so no fresh authenticated schema/advisor review is claimed. Read-only probes with the dedicated public key confirmed Email/Password enabled, signup enabled, email confirmation required, and anonymous task/workspace/card reads denied (401). No account, email or production record was created to obtain those results.
+Hosted schema/advisor statements below describe their dated prior inspections. On 30 November the custom Supabase MCP tools were not exposed in this session, so no fresh authenticated schema/advisor review is claimed. The authenticated browser saved only TIMOZA's authorized Auth URLs: Site URL and the exact production redirect are now `https://timoza.vercel.app/`, retaining both existing localhost entries. A read-only Emails-page review confirmed default templates/custom SMTP not configured. SMTP, confirmation, passwords and templates were unchanged. Read-only public-key probes confirmed Email/Password signup, required confirmation and anonymous task/workspace/card reads denied (401). No account, email or production record was created to obtain these results.
 
 The live schema has 16 RLS-enabled tables, 28 foreign keys, revoked direct task/card/workspace writes and server-only scheduler privileges. Historical rollback-only acceptance verified the original authorization/CAS/history behavior and left zero fixture rows. The new schema was inspected and its pure validators checked without creating accounts or records. Per the user's instruction, no live test accounts or emails will be created on their behalf.
 
@@ -33,7 +33,9 @@ The test suite runs the actual SQL migration in embedded PostgreSQL with distinc
 
 Electron tests exercise the real app, restricted API, absence of Node globals in renderers, independent topmost widget, cross-window changes and restart persistence. Source configuration is also reviewed for context isolation and sandboxing.
 
-Before a public release, validate the hosted Auth redirect allowlist and email settings, run live multi-device tests, review dependency advisories, sign the Windows installer with your certificate, and confirm the production site's security headers. Do not deploy until explicitly approved.
+The existing Vercel project now holds only the two required public build fields for Production. No broader connector grant or blocked token helper was used. CI and release-candidate jobs run the production guard. Packaged tests verify/extract each actual installer/portable archive, compare embedded build files and launch the extracted app in isolated test profiles.
+
+Production Web deployment is explicitly approved. Public binary publication/signing remain deferred: before that separate release, complete owner-account/email and authenticated cross-client acceptance, clean-machine installation and signed-update acceptance. Checksums do not establish publisher identity, and empty pinned update keys keep untrusted installation blocked. Android is outside this Windows/Web release; its source is preserved.
 
 Architecture decisions follow [Electron's security guidance](https://www.electronjs.org/docs/latest/tutorial/security) and [Supabase's RLS guidance](https://supabase.com/docs/guides/database/postgres/row-level-security).
 

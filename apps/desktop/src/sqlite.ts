@@ -1,7 +1,8 @@
 import type { Database } from "sql.js";
 import { createRequire } from "node:module";
 import { join } from "node:path";
-import { existsSync, readFileSync, writeFileSync, renameSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
+import { atomicReplace } from "./atomic-file";
 import {
   emptySnapshot,
   applyCommand,
@@ -14,6 +15,7 @@ export class SqliteStore {
   constructor(
     readonly file: string,
     readonly resources: string,
+    private readonly saveFile: (file: string, bytes: Uint8Array) => void = atomicReplace,
   ) {}
   async open() {
     const require = createRequire(join(this.resources, "main.cjs"));
@@ -51,6 +53,15 @@ export class SqliteStore {
     return s;
   }
   private persist(s: Snapshot) {
+    const prior = this.db.prepare("SELECT revision,payload FROM workspaces WHERE user_id=?");
+    prior.bind([s.userId]);
+    let previous: { revision: number; payload: string } | undefined;
+    try {
+      if (prior.step()) {
+        const row = prior.getAsObject();
+        previous = { revision: row.revision as number, payload: row.payload as string };
+      }
+    } finally { prior.free(); }
     this.db.run("BEGIN IMMEDIATE");
     try {
       this.db.run(
@@ -62,9 +73,19 @@ export class SqliteStore {
       this.db.run("ROLLBACK");
       throw e;
     }
-    const tmp = this.file + ".tmp";
-    writeFileSync(tmp, this.db.export(), { mode: 0o600 });
-    renameSync(tmp, this.file);
+    try {
+      this.saveFile(this.file, this.db.export());
+    } catch (error) {
+      // A rejected command must not remain visible only in memory and disappear
+      // after restart. Restore precisely the previous row before reporting it.
+      if (previous) {
+        this.db.run("UPDATE workspaces SET revision=?,payload=? WHERE user_id=?",
+          [previous.revision, previous.payload, s.userId]);
+      } else {
+        this.db.run("DELETE FROM workspaces WHERE user_id=?", [s.userId]);
+      }
+      throw error;
+    }
   }
   close() {
     this.db.close();
