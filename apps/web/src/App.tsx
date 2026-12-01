@@ -41,11 +41,14 @@ import { Sync } from "./Sync";
 import { TaskForm } from "./TaskForm";
 import { CountdownPage, Tasks } from "./Tasks";
 import { MiniWidget, WidgetPage } from "./Widget";
-import { StickyDesk, FloatingNote } from "./StickyDesk";
+import { StickyDesk } from "./StickyDesk";
+import { LegacyPaperNote } from "./PaperNote";
 import { useDesktopAccount, useWallClock } from "./desktop";
 import { subscribeRepositoryChanges } from "./query-subscription";
 import { FloatingWorkspace } from "./NoteWorkspace";
-import { useNativeSnapshot } from "./native";
+import { isAndroid, useNativeSnapshot } from "./native";
+import { PaperDesk } from "./PaperDesk";
+import { PreviousTasks } from "./PreviousTasks";
 const icons = [
   StickyNote,
   LayoutDashboard,
@@ -78,6 +81,10 @@ const floatingTask = window.timoza?.role === "note"
 const floatingWorkspace = window.timoza?.role === "workspace"
   ? /^#workspace=([a-f0-9-]{36})$/i.exec(location.hash)?.[1] : undefined;
 export function App() {
+  const [advanced, setAdvanced] = useState(() => isAndroid || (navigation.includes(location.hash.slice(1) as Page) && location.hash !== "#desk"));
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [historyNote, setHistoryNote] = useState<string | null>(null);
+  const [historyActivation, setHistoryActivation] = useState(0);
   const [session, setSession] = useState<Session | null>(null);
   const [authReady, setAuthReady] = useState(!cloud);
   const [emailAction, setEmailAction] = useState(() =>
@@ -92,6 +99,7 @@ export function App() {
     date?: string;
     workspaceId?: string | null;
     focus?: "deadline" | "description";
+    revealNote?: boolean;
   } | null>(null);
   const [confirmation, setConfirmation] = useState<{
     title: string;
@@ -102,6 +110,7 @@ export function App() {
   const [syncError, setSyncError] = useState<string | null>(null);
   const ui = useUI();
   const queryClient = useQueryClient();
+  useEffect(() => window.timoza?.onHistoryOpened((id) => { setHistoryNote(id); setAdvanced(false); setHistoryActivation((n) => n + 1); }), []);
   // Auxiliary windows must not race the dashboard to create a guest identity.
   const requestedUser = nativeAuxiliary ? "" : session?.user.id ?? localUser();
   const desktop = useDesktopAccount(requestedUser, authReady, !nativeAuxiliary);
@@ -182,6 +191,8 @@ export function App() {
   }, [repository, key]);
   useEffect(() => {
     setEditor(null);
+    setHistoryNote(null);
+    setHistoryOpen(false);
     setConfirmation(null);
     setSyncError(null);
     setSyncing(false);
@@ -211,6 +222,14 @@ export function App() {
       setSyncing(false);
     }
   }, [engine, online, key]);
+  const createNote = useCallback(async (name = "New Note") => {
+    const next = await repository.execute({ type: "workspace", name });
+    queryClient.setQueryData(key, next);
+    const id = next.data.workspaces.at(-1)!.id;
+    setHistoryNote(id);
+    await window.timoza?.workspaceWindow("open", userId, id);
+    return id;
+  }, [repository, key, queryClient, userId]);
   useEffect(() => {
     if (!desktop.ready || nativeAuxiliary) return;
     const maintain = async () => {
@@ -261,20 +280,27 @@ export function App() {
     const handler = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key === "k") {
         e.preventDefault();
-        document.getElementById("global-search")?.focus();
+        if (advanced) document.getElementById("global-search")?.focus();
+        else if (window.timoza) void window.timoza.history(userId, floatingWorkspace).catch((e: Error) => ui.notify(e.message));
+        else { setHistoryNote(historyNote); setHistoryOpen(true); }
       }
       if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
         e.preventDefault();
-        setEditor({ workspaceId: floatingWorkspace });
+        const workspaceId = floatingWorkspace ?? historyNote;
+        if (advanced || workspaceId) setEditor({ workspaceId: workspaceId ?? undefined, revealNote: !advanced });
+        else void createNote().then((id) => setEditor({ workspaceId: id, revealNote: true })).catch((e: Error) => ui.notify(e.message));
       }
     };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
-  }, []);
+  }, [advanced, userId, historyNote, createNote]);
   useEffect(() => {
     const onMessage = (event: MessageEvent) => {
-      if (event.data?.type === "open-notifications")
+      if (event.data?.type === "open-notifications") {
+        setHistoryOpen(false);
+        setAdvanced(true);
         ui.setPage("notifications");
+      }
     };
     navigator.serviceWorker?.addEventListener("message", onMessage);
     return () =>
@@ -335,13 +361,12 @@ export function App() {
     settings,
     execute,
     edit: (task?: Task, date?: string, workspaceId?: string | null, focus?: "deadline" | "description") =>
-      setEditor({ task, date, workspaceId, focus }),
-    createNote: async (name = "New Note") => {
-      const next = await repository.execute({ type: "workspace", name });
-      queryClient.setQueryData(key, next);
-      const id = next.data.workspaces.at(-1)!.id;
-      await window.timoza?.workspaceWindow("open", userId, id);
-      return id;
+      setEditor({ task, date, workspaceId, focus, revealNote: !advanced }),
+    createNote,
+    openHistory: (workspaceId?: string) => {
+      setHistoryNote(workspaceId ?? null);
+      if (window.timoza) void window.timoza.history(userId, workspaceId).catch((e: Error) => ui.notify(e.message));
+      else setHistoryOpen(true);
     },
     confirm: (title: string, body: string, action: () => Promise<void>) =>
       setConfirmation({ title, body, action }),
@@ -362,16 +387,27 @@ export function App() {
       }
     },
   };
+  const previousTasks = <PreviousTasks key={userId} activation={historyActivation} selectedNote={historyNote} selectNote={setHistoryNote}
+    openTask={async (id) => {
+      if (window.timoza) { setHistoryNote(await window.timoza.showTask(userId, id)); return; }
+      await execute({ type: "restoreTask", id });
+      const current = await repository.read();
+      setHistoryNote(current.data.task_cards.find((c) => c.taskId === id)?.workspaceId ?? null);
+      setHistoryOpen(false);
+    }}
+    advanced={() => { setAdvanced(true); setHistoryOpen(false); }} close={window.timoza ? undefined : () => setHistoryOpen(false)} />;
   return (
     <AppContext.Provider value={context}>
       {floatingWorkspace ? (
         <FloatingWorkspace workspaceId={floatingWorkspace} />
       ) : floatingTask ? (
-        <FloatingNote taskId={floatingTask} />
+        <LegacyPaperNote taskId={floatingTask} />
       ) : widget ? (
         <div className="widget-route">
           <MiniWidget />
         </div>
+      ) : !advanced ? (
+        window.timoza ? previousTasks : <PaperDesk />
       ) : (
         <div className="app-shell">
           {ui.sidebar && (
@@ -464,6 +500,7 @@ export function App() {
           </aside>
           <div className="main-shell">
             <header className="topbar">
+              {!isAndroid && <Button className="paper-return" aria-label="Return to sticky notes" variant="ghost" onClick={() => setAdvanced(false)}><StickyNote size={18} /><span className="paper-return-label">Return to sticky notes</span></Button>}
               <div className="row">
                 <Button
                   className="mobile-menu"
@@ -571,14 +608,18 @@ export function App() {
       )}
       {editor && (
         <TaskForm
-          key={editor.task?.id ?? editor.date ?? "new"}
+          key={editor.task?.id ?? `${editor.date ?? "new"}:${editor.workspaceId ?? "unassigned"}`}
           task={editor.task}
           date={editor.date}
           workspaceId={editor.workspaceId}
           initialFocus={editor.focus}
-          close={() => setEditor(null)}
+          revealNote={editor.revealNote}
+          close={() => { if (editor.revealNote && !editor.task && !window.timoza) setHistoryOpen(false); setEditor(null); }}
         />
       )}
+      {!window.timoza && <Modal open={historyOpen} onOpenChange={setHistoryOpen} title="Previous Tasks" wide>
+        <div className="paper-history-dialog">{previousTasks}</div>
+      </Modal>}
       {auth && (
         <Auth
           close={() => {

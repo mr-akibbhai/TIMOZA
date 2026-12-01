@@ -1,5 +1,5 @@
-import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { randomUUID } from "node:crypto";
+import { existsSync, readFileSync } from "node:fs";
+import { atomicReplace } from "./atomic-file";
 import { z } from "zod";
 
 export const boundsSchema = z.object({
@@ -21,6 +21,7 @@ export const workspacePreferenceSchema = z.object({
   scrollTop: z.number().min(0).max(10000000),
 });
 const workspaceStateSchema = noteStateSchema.extend({
+  autoSize: z.boolean().default(false),
   minimized: z.boolean().default(false),
   mode: workspacePreferenceSchema.shape.mode.default("normal"),
   scrollTop: workspacePreferenceSchema.shape.scrollTop.default(0),
@@ -89,9 +90,6 @@ export class WindowStateStore {
     }
   }
   save() {
-    const temporary = `${this.file}.${randomUUID()}.tmp`;
-    writeFileSync(temporary, JSON.stringify({ version: 1, notes: this.notes, workspaces: this.workspaces, widget: this.widget }),
-      { mode: 0o600, flag: "wx" });
-    renameSync(temporary, this.file);
+    atomicReplace(this.file, Buffer.from(JSON.stringify({ version: 1, notes: this.notes, workspaces: this.workspaces, widget: this.widget })));
   }
 }

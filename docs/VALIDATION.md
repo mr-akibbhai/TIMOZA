@@ -1,4 +1,8 @@
-# TIMOZA 1.2.1 Windows/Web validation
+# TIMOZA validation
+
+The local **1.3.0 paper-note candidate** is documented separately in [PAPER-NOTES-1.3.md](PAPER-NOTES-1.3.md). The dated evidence below describes the preserved **1.2.1** release, not the uncommitted redesign.
+
+## TIMOZA 1.2.1 Windows/Web validation
 
 Current release scope is **Windows Desktop, Web and Timoza Mini**. Android source/configuration is preserved, but Android builds, tests, emulator/device work and release artifacts are outside this release.
 

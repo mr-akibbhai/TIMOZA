@@ -4,7 +4,9 @@
 
 A TypeScript productivity workspace for **Timoza Web**, **Timoza Desktop** and **Timoza Mini**. Named sticky notes hold multiple tasks with independent deadlines/countdowns. Web IndexedDB and Desktop SQLite share a durable, conflict-aware Supabase synchronization model.
 
-The **1.2.1 Windows/Web release candidate** retains existing task/note features and hardens production configuration and packaged-app validation. Android source and its optional workflows are preserved, but Android builds, tests and release preparation are outside this release. Public binary publication and production signing remain deferred by the owner. Executed checks, deployment evidence and remaining acceptance boundaries are recorded in [final validation](docs/FINAL-VALIDATION.md).
+The **local 1.3.0 candidate** introduces minimal paper notes: several tasks per note, independently editable Syllabus sections and live countdowns. The top-left menu opens **Previous Tasks**; selecting a completed or archived task restores its existing identity and note. Task actions are available from the task title or right-click. Existing management features remain under **More tools**.
+
+Stable **1.2.1** and its artifacts remain intact. The 1.3.0 candidate is not committed, pushed, deployed or publicly published. See [paper-note behavior, compatibility and executed validation](docs/PAPER-NOTES-1.3.md). Android is outside this redesign. Public binary publication and production signing remain deferred by the owner; [the 1.2.1 validation report](docs/FINAL-VALIDATION.md) records the previous release only.
 
 Guides: [features](docs/FEATURES.md), [Windows installation](docs/WINDOWS.md), [Android](docs/ANDROID.md), [accounts](docs/ACCOUNT-GUIDE.md), [updates/recovery](docs/UPDATES.md), [troubleshooting](docs/TROUBLESHOOTING.md) and [privacy](docs/PRIVACY.md).
 

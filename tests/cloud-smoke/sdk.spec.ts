@@ -34,10 +34,10 @@ test("configured cloud SDK initializes inside the sandbox and displays the actua
       )!;
     await expect(
       dashboard.getByRole("heading", {
-        name: "Make room for what matters.",
+        name: "Previous Tasks",
       }),
     ).toBeVisible();
-    await dashboard.locator(".profile").click();
+    await dashboard.getByRole("button", { name: "Sign in / register", exact: true }).click();
     await expect(
       dashboard.getByRole("textbox", { name: "Email address" }),
     ).toBeVisible();

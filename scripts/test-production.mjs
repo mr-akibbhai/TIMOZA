@@ -12,23 +12,26 @@ assert.deepEqual(version.cloudConfig,{urlPresent:true,publicKeyPresent:true,proj
 const browser=await chromium.launch(); const context=await browser.newContext(); const page=await context.newPage();
 const errors=[]; page.on('pageerror',e=>errors.push(e.message));
 try {
-  await page.goto(origin); await page.getByRole('button',{name:'Add Note',exact:true}).waitFor();
-  await page.getByRole('button',{name:'Add Note',exact:true}).click();
-  await page.getByLabel('Note title',{exact:true}).fill('Production acceptance fixture');
-  await page.getByLabel('Note title',{exact:true}).press('Enter');
+  await page.goto(origin); await page.locator('.paper-desk').waitFor();
+  await page.getByRole('button',{name:'Open Previous Tasks',exact:true}).first().click();
+  await page.getByRole('button',{name:'New note',exact:true}).click();
   await context.setOffline(true);
-  await page.getByRole('button',{name:'Add Task',exact:true}).click();
-  const editor=page.getByRole('dialog',{name:'Make room for what matters',exact:true});
-  await editor.getByLabel('Task title',{exact:true}).fill('Local production smoke task');
-  await editor.getByLabel('Deadline',{exact:false}).fill('2027-12-31T18:00');
-  await editor.getByRole('button',{name:'Create task',exact:true}).click();
-  await page.getByRole('button',{name:'Local production smoke task',exact:true}).waitFor();
+  for (const title of ['Local production smoke task', 'Second local production task']) {
+    await page.getByRole('button',{name:'Open Previous Tasks',exact:true}).first().click();
+    await page.getByRole('button',{name:'Add task',exact:true}).click();
+    const editor=page.getByRole('dialog',{name:'Make room for what matters',exact:true});
+    await editor.getByLabel('Task title',{exact:true}).fill(title);
+    await editor.getByLabel('Syllabus',{exact:true}).fill('Local-only paper note fixture');
+    await editor.getByLabel('Deadline',{exact:false}).fill('2027-12-31T18:00');
+    await editor.getByRole('button',{name:'Create task',exact:true}).click(); await editor.waitFor({state:'hidden'});
+    await page.getByRole('button',{name:'Task actions: '+title,exact:true}).waitFor();
+  }
+  assert.equal(await page.locator('.paper-desk-window').count(),1); assert.equal(await page.locator('.paper-task').count(),2);
   await context.setOffline(false);
-  await page.getByRole('button',{name:'Close note window',exact:true}).click();
-  await page.reload(); await page.getByRole('button',{name:'Open note Production acceptance fixture',exact:true}).click();
-  await page.getByRole('button',{name:'Local production smoke task',exact:true}).waitFor();
-  await page.getByRole('button',{name:'Close note window',exact:true}).click();
-  await page.getByRole('button',{name:'Your personal space Local workspace',exact:true}).click();
+  await page.reload();
+  await page.getByRole('button',{name:'Task actions: Local production smoke task',exact:true}).waitFor();
+  await page.getByRole('button',{name:'Open Previous Tasks',exact:true}).first().click();
+  await page.getByRole('button',{name:'Sign in / register',exact:true}).click();
   await page.getByRole('dialog').last().getByRole('textbox',{name:'Email address',exact:true}).waitFor();
   assert.deepEqual(errors,[]);
   await mkdir('.tmp/production-verification',{recursive:true});

@@ -470,6 +470,48 @@ export function applyCommand(original: Snapshot, command: Command): Snapshot {
       ? z.iso.datetime({ offset: true }).parse(command.now)
       : new Date().toISOString();
   switch (command.type) {
+    case "syllabus": {
+      const task = taskById(s, command.id);
+      if (task.deletedAt) throw Error("Task is deleted");
+      if (task.version !== command.expectedVersion) throw Error("This task changed elsewhere. Your syllabus draft is retained; review the latest task before saving.");
+      if (task.description === command.text) break;
+      const updated = save(s, "tasks", { ...task, description: command.text }, now) as Task;
+      event(s, updated, "updated", "Syllabus updated", now);
+      break;
+    }
+    case "restoreTask": {
+      let task = taskById(s, command.id);
+      const resuming = task.archived || task.status !== "open";
+      if (task.deletedAt) throw Error("Deleted tasks remain in retained history and cannot be restored through Previous Tasks");
+      const card = s.data.task_cards.find((c) => c.taskId === task.id);
+      const history = [...s.data.task_events].reverse().filter((e) => e.taskId === task.id && e.context?.workspaceId && s.data.workspaces.some((w) => w.id === e.context!.workspaceId));
+      const historic = (resuming && history.find((e) => e.kind === "completed" || e.kind === "archived" || e.kind === "cancelled")) || history[0];
+      const currentWorkspace = s.data.workspaces.find((w) => w.id === card?.workspaceId);
+      const previousWorkspace = s.data.workspaces.find((w) => w.id === historic?.context?.workspaceId);
+      let workspace = resuming ? previousWorkspace ?? currentWorkspace : currentWorkspace ?? previousWorkspace;
+      if (!workspace) {
+        const id = v5(`${s.userId}:recovered-task-note`, namespace);
+        workspace = s.data.workspaces.find((w) => w.id === id);
+        if (!workspace) workspace = save(s, "workspaces", {
+          id, userId: s.userId, version: 1, createdAt: now, updatedAt: now,
+          name: "Recovered tasks", color: "mint",
+          layout: { ...defaultNoteLayout, width: 440, height: 560 },
+        }, now) as Snapshot["data"]["workspaces"][number];
+      }
+      if (workspace.layout.closed || workspace.layout.minimized) save(s, "workspaces", { ...workspace, layout: { ...workspace.layout, closed: false, minimized: false } }, now);
+      if (!card || card.workspaceId !== workspace.id || card.layout.closed)
+        saveCard(s, task.id, { workspaceId: workspace.id, layout: { closed: false } }, now);
+      if (task.archived) {
+        task = save(s, "tasks", { ...task, archived: false }, now) as Task;
+        event(s, task, "unarchived", "Task restored from Previous Tasks", now);
+      }
+      if (task.status !== "open") {
+        task = save(s, "tasks", { ...task, status: "open", completedAt: null, overdueRecordedFor: null }, now) as Task;
+        event(s, task, "reopened", "Task restored from Previous Tasks", now);
+      }
+      if (resuming) reminders(s, task, now);
+      break;
+    }
     case "workspace": {
       const prior = command.id
         ? s.data.workspaces.find((w) => w.id === command.id)
@@ -992,6 +1034,8 @@ export function validateCommand(raw: unknown): Command {
     .passthrough()
     .parse(raw) as unknown as Command;
   const allowed = [
+    "syllabus",
+    "restoreTask",
     "createTask",
     "editTask",
     "taskAction",
@@ -1013,6 +1057,10 @@ export function validateCommand(raw: unknown): Command {
     "historyVisibility",
   ];
   if (!allowed.includes(c.type)) throw Error("Unknown command");
+  if (c.type === "syllabus") {
+    z.string().max(10000).parse(c.text);
+    z.number().int().positive().parse(c.expectedVersion);
+  }
   if (c.type === "archiveWorkspace") z.uuid().nullable().parse(c.destinationId);
   if (c.type === "historyVisibility") {
     z.array(z.uuid()).max(100000).parse(c.ids);

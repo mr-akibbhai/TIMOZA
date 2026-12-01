@@ -1,4 +1,5 @@
 import { test, expect, type Page, type Locator } from "@playwright/test";
+import { openAdvancedTools } from "./readiness";
 async function workspace(page: Page, name = "University Tasks") {
   await page
     .getByRole("button", { name: "New workspace", exact: true })
@@ -20,7 +21,7 @@ async function task(
   await panel.getByRole("button", { name: "Add task", exact: true }).click();
   const form = page.getByRole("dialog");
   await form.getByLabel("Task title").fill(title);
-  await form.getByLabel("Description", { exact: true }).fill(description);
+  await form.getByLabel("Syllabus", { exact: true }).fill(description);
   await form
     .getByLabel("Checklist, one item per line")
     .fill("Read chapter\nSolve exercises");
@@ -33,6 +34,7 @@ async function task(
 }
 test.beforeEach(async ({ page }) => {
   await page.goto("/");
+  await openAdvancedTools(page);
   await expect(
     page.getByRole("heading", { name: "Make room for what matters." }),
   ).toBeVisible();
@@ -66,10 +68,11 @@ test("independent sticky cards retain full descriptions, modes and checklist his
   await first.getByRole("checkbox", { name: "Read chapter" }).check();
   await first.getByRole("button", { name: "CSE 326", exact: true }).click();
   await expect(
-    page.getByRole("dialog").getByLabel("Description", { exact: true }),
+    page.getByRole("dialog").getByLabel("Syllabus", { exact: true }),
   ).toHaveValue(description);
   await page.getByRole("button", { name: "Close dialog" }).click();
   await page.reload();
+  await openAdvancedTools(page);
   await expect(first).toHaveCSS("width", "440px");
   await expect(first.getByLabel("Display mode for CSE 326")).toHaveValue(
     "expanded",
@@ -135,6 +138,7 @@ test("rename, move, resize, minimize, close and reopen workspaces without losing
   await expect(renamed).toBeHidden();
   await context.setOffline(false);
   await page.reload();
+  await openAdvancedTools(page);
   await page.getByText("Closed notes and workspaces", { exact: true }).click();
   await page
     .getByRole("button", { name: "Reopen Exam Preparation", exact: true })

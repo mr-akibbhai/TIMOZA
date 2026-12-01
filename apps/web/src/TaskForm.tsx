@@ -23,6 +23,7 @@ import {
 import { toLocalInput, fromLocalInput, formatDate } from "@timoza/utils";
 import { useApp } from "./context";
 import { DesktopNoteButton } from "./DesktopNoteButton";
+import { useUI } from "./state";
 const formSchema = z.object({
   title: z.string().trim().min(1, "Give your task a title").max(240),
   description: z.string().max(10000),
@@ -38,12 +39,14 @@ export function TaskForm({
   date,
   workspaceId,
   initialFocus,
+  revealNote = false,
   close,
 }: {
   task?: Task;
   date?: string;
   workspaceId?: string | null;
   initialFocus?: "deadline" | "description";
+  revealNote?: boolean;
   close: () => void;
 }) {
   const { snapshot, settings, execute, confirm } = useApp();
@@ -148,6 +151,8 @@ export function TaskForm({
             }
           : { type: "createTask", input, recurrence, workspaceId },
       );
+      if (!task && revealNote && workspaceId && window.timoza)
+        await window.timoza.workspaceWindow("open", snapshot.userId, workspaceId).catch(() => useUI.getState().notify("Task saved. Open it from Previous Tasks if its window is not visible."));
       close();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Unable to save task");
@@ -198,7 +203,7 @@ export function TaskForm({
           )}
         </label>
         <label>
-          Description
+          Syllabus
           <textarea
             placeholder="A little context, a clear next step…"
             rows={3}

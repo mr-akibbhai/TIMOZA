@@ -96,22 +96,35 @@ function checkNoteUser(event: Electron.IpcMainInvokeEvent, userId: string) {
   if (workspace && workspace.userId !== userId) throw Error("Note account mismatch");
 }
 function openWorkspace(userId: string, workspaceId: string, restoring = false) {
+  const snapshot = store.read(userId);
+  const workspace = snapshot.data.workspaces.find((w) => w.id === workspaceId && !w.layout.closed);
+  if (!workspace) throw Error("Note is archived or unavailable");
+  const members = new Set(snapshot.data.task_cards.filter((c) => c.workspaceId === workspaceId).map((c) => c.taskId));
+  for (const [legacyKey, note] of [...noteWindows]) {
+    if (note.userId !== userId || !members.has(note.taskId)) continue;
+    captureNote(legacyKey, note.window);
+    const legacy = windowState.notes[legacyKey], target = `${userId}:${workspaceId}`;
+    if (!windowState.workspaces[target] && legacy?.bounds) windowState.workspaces[target] = {
+      ...legacy, autoSize: false, mode: "normal", scrollTop: 0, minimized: false,
+    };
+    note.window.close();
+  }
   const key = `${userId}:${workspaceId}`, previous = workspaceWindows.get(key);
   if (previous && !previous.window.isDestroyed()) {
     if (previous.window.isMinimized()) previous.window.restore();
     previous.window.show(); previous.window.focus(); return;
   }
-  const workspace = store.read(userId).data.workspaces.find((w) => w.id === workspaceId && !w.layout.closed);
-  if (!workspace) throw Error("Note is archived or unavailable");
   const prior = windowState.workspaces[key], area = screen.getPrimaryDisplay().workArea;
   const bounds = fitted(prior?.bounds ?? { x: area.x + 50 + workspaceWindows.size * 28,
     y: area.y + 50 + workspaceWindows.size * 28, width: 440, height: 560 });
   windowState.workspaces[key] = { open: true, alwaysOnTop: prior?.alwaysOnTop ?? true,
+    autoSize: prior?.autoSize ?? !prior?.bounds,
     mode: prior?.mode ?? "normal", scrollTop: prior?.scrollTop ?? 0, minimized: restoring && (prior?.minimized ?? false), bounds };
   saveWindowState();
   const window = secureWindow({ title: `TIMOZA · ${workspace.name}`, ...bounds,
     minWidth: Math.min(320, bounds.width), minHeight: Math.min(260, bounds.height),
     maxWidth: 2400, maxHeight: 1800, resizable: true,
+    frame: false,
     alwaysOnTop: windowState.workspaces[key].alwaysOnTop,
   }, "workspace");
   workspaceWindows.set(key, { window, userId, workspaceId });
@@ -129,6 +142,7 @@ function openWorkspace(userId: string, workspaceId: string, restoring = false) {
     timer = setTimeout(() => { captureWorkspace(key, window); saveWindowState(); }, 250);
   };
   window.on("moved", persist); window.on("resized", persist);
+  window.on("will-resize", () => { windowState.workspaces[key].autoSize = false; saveWindowState(); });
   window.on("close", () => {
     captureWorkspace(key, window);
     if (!quitting) windowState.workspaces[key].open = false;
@@ -150,6 +164,10 @@ function openNote(userId: string, taskId: string) {
     task = snapshot.data.tasks.find((t) => t.id === taskId && !t.deletedAt);
   if (!task) throw Error("Task not found");
   const card = snapshot.data.task_cards.find((c) => c.taskId === taskId);
+  if (card?.workspaceId && workspaceWindows.has(`${userId}:${card.workspaceId}`)) {
+    openWorkspace(userId, card.workspaceId);
+    return;
+  }
   const prior = windowState.notes[key],
     legacy = windowState.legacyBounds[key],
     area = screen.getPrimaryDisplay().workArea,
@@ -174,6 +192,7 @@ function openNote(userId: string, taskId: string) {
     maxHeight: 1800,
     resizable: true,
     alwaysOnTop: windowState.notes[key].alwaysOnTop,
+    frame: false,
   }, "note");
   noteWindows.set(key, { window, userId, taskId });
   // Windows may adjust framed-window constructor dimensions for DPI borders.
@@ -246,9 +265,10 @@ function showDashboard(show = true) {
       height: 950,
       minWidth: 800,
       minHeight: 600,
-      title: "TIMOZA",
+      title: "TIMOZA · Previous Tasks",
     }, "dashboard", show);
     void dashboard.loadFile(file());
+    dashboard.on("blur", () => { if (dashboard && !dashboard.isDestroyed()) dashboard.setAlwaysOnTop(false); });
     dashboard.on("close", (e) => {
       if (!quitting) {
         e.preventDefault();
@@ -265,6 +285,12 @@ function showDashboard(show = true) {
     dashboard.show();
     dashboard.focus();
   }
+}
+function showHistory(workspaceId: string | null = null) {
+  showDashboard();
+  dashboard!.setAlwaysOnTop(true);
+  dashboard!.focus();
+  dashboard!.webContents.send("history:opened", workspaceId);
 }
 function showWidget() {
   if (!widget || widget.isDestroyed()) {
@@ -361,10 +387,13 @@ function activateAccount(uid: string | null) {
   for (const [key, state] of Object.entries(windowState.workspaces)) {
     if (!key.startsWith(`${uid}:`) || !state.open) continue;
     const id = key.slice(37);
-    if (snapshot.data.workspaces.some((w) => w.id === id && !w.layout.closed)) openWorkspace(uid, id, true);
+    const assigned = snapshot.data.task_cards.filter((c) => c.workspaceId === id);
+    if (snapshot.data.workspaces.some((w) => w.id === id && !w.layout.closed) &&
+      (!assigned.length || snapshot.data.tasks.some((t) => assigned.some((c) => c.taskId === t.id) && shouldRestoreTask(t)))) openWorkspace(uid, id, true);
     else state.open = false;
   }
   saveWindowState();
+  if (workspaceWindows.size && dashboard) dashboard.hide();
 }
 function fitAllWindows() {
   for (const w of [...[...noteWindows.values()].map((n) => n.window), ...[...workspaceWindows.values()].map((n) => n.window), widget]) {
@@ -509,6 +538,45 @@ app.whenReady().then(async () => {
   ipcMain.handle("data:read", (event, userId) => {
     return store.read(requireAccount(event, userId));
   });
+  ipcMain.handle("history:open", (event, rawUser, rawWorkspace) => {
+    const uid = requireAccount(event, rawUser);
+    let id: string | null = null;
+    if (rawWorkspace !== undefined) {
+      const checked = requireWorkspace(event, uid, rawWorkspace);
+      const bound = boundWorkspace(event);
+      if (bound && bound.workspaceId !== checked.workspaceId) throw Error("Note window mismatch");
+      const legacy = boundNote(event);
+      if (legacy && !store.read(uid).data.task_cards.some((c) => c.taskId === legacy.taskId && c.workspaceId === checked.workspaceId))
+        throw Error("Task is outside this note");
+      id = checked.workspaceId;
+    } else if (boundWorkspace(event)) throw Error("A note must identify its own workspace");
+    else if (boundNote(event)) {
+      const taskId = boundNote(event)!.taskId;
+      const next = store.execute(uid, { type: "restoreTask", id: taskId });
+      id = next.data.task_cards.find((c) => c.taskId === taskId)!.workspaceId;
+      notifyChange();
+    }
+    showHistory(id);
+  });
+  ipcMain.handle("task:show", (event, rawUser, rawTask) => {
+    const { uid, taskId } = requireTask(event, rawUser, rawTask);
+    const next = store.execute(uid, { type: "restoreTask", id: taskId });
+    const id = next.data.task_cards.find((c) => c.taskId === taskId)!.workspaceId!;
+    openWorkspace(uid, id);
+    dashboard?.hide();
+    notifyChange();
+    return id;
+  });
+  ipcMain.handle("workspace:fit", (event, rawUser, rawWorkspace, rawHeight) => {
+    const { uid, workspaceId } = requireWorkspace(event, rawUser, rawWorkspace);
+    if (!boundWorkspace(event)) throw Error("Content sizing requires its own note window");
+    const height = z.number().int().min(0).max(10000000).parse(rawHeight);
+    const key = `${uid}:${workspaceId}`, state = windowState.workspaces[key], note = workspaceWindows.get(key);
+    if (!state?.autoSize || !note) return;
+    const bounds = note.window.getNormalBounds(), area = screen.getDisplayMatching(bounds).workArea;
+    const nextHeight = Math.min(area.height, Math.max(260, Math.min(height, Math.floor(area.height * .85))));
+    if (bounds.height !== nextHeight) applyBounds(note.window, { ...bounds, height: nextHeight });
+  });
   ipcMain.handle("data:execute", (event, userId, rawCommand) => {
     const uid = requireAccount(event, userId);
     if (!rawCommand || JSON.stringify(rawCommand).length > 30 * 1024 * 1024)
@@ -546,8 +614,11 @@ app.whenReady().then(async () => {
       else note.window.setTitle(`TIMOZA · ${task!.title}`);
     }
     for (const note of [...workspaceWindows.values()]) {
+      if (note.userId !== uid) continue;
       const workspace = next.data.workspaces.find((w) => w.id === note.workspaceId);
-      if (!workspace || workspace.layout.closed) note.window.close();
+      const ids = new Set(next.data.task_cards.filter((c) => c.workspaceId === note.workspaceId).map((c) => c.taskId));
+      const emptyAfterWork = ids.size > 0 && !next.data.tasks.some((t) => ids.has(t.id) && shouldRestoreTask(t));
+      if (!workspace || workspace.layout.closed || emptyAfterWork) note.window.close();
       else note.window.setTitle(`TIMOZA · ${workspace.name}`);
     }
     notifyChange();
@@ -592,9 +663,9 @@ app.whenReady().then(async () => {
     const patch = workspacePreferenceSchema.partial().strict().parse(rawPatch ?? {});
     Object.assign(state, patch);
     note.window.setAlwaysOnTop(state.alwaysOnTop);
-    if (patch.mode) applyBounds(note.window, { ...note.window.getNormalBounds(),
+    if (patch.mode) { state.autoSize = false; applyBounds(note.window, { ...note.window.getNormalBounds(),
       width: patch.mode === "compact" ? 340 : patch.mode === "expanded" ? 620 : 440,
-      height: patch.mode === "compact" ? 380 : patch.mode === "expanded" ? 720 : 560 });
+      height: patch.mode === "compact" ? 380 : patch.mode === "expanded" ? 720 : 560 }); }
     saveWindowState();
     return workspacePreferenceSchema.parse(state);
   });
@@ -678,7 +749,6 @@ app.whenReady().then(async () => {
   tray.on("double-click", () => showDashboard());
   // Even a startup-hidden launch needs the dashboard to initialize Auth first.
   showDashboard(!process.argv.includes("--hidden"));
-  showWidget();
   setInterval(runMaintenance, 15000).unref();
   powerMonitor.on("resume", () => { notifyClock(); fitAllWindows(); runMaintenance(); });
   screen.on("display-added", fitAllWindows);

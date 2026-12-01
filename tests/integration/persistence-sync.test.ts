@@ -94,6 +94,41 @@ describe("local repository integration", () => {
   });
 });
 describe("sync orchestration integration with simulated transport", () => {
+  it("persists an offline syllabus and restores the same completed/archived task across clients", async () => {
+    const name = v4(), a = repo(name), b = repo(), cloud = new TestCloud();
+    await a.execute({ type: "workspace", name: "Original note" });
+    const workspaceId = (await a.read()).data.workspaces[0].id;
+    await a.execute({ type: "createTask", input, workspaceId });
+    await new SyncEngine(a, cloud).sync(); await new SyncEngine(b, cloud).sync();
+    const task = (await a.read()).data.tasks[0];
+    await a.execute({ type: "syllabus", id: task.id, text: "Offline syllabus\nSecond line", expectedVersion: task.version });
+    cloud.fail = true; await expect(new SyncEngine(a, cloud).sync()).rejects.toThrow("Offline");
+    a.close(); const reopened = repo(name);
+    expect((await reopened.read()).data.tasks[0].description).toBe("Offline syllabus\nSecond line");
+    cloud.fail = false; await new SyncEngine(reopened, cloud).sync(); await new SyncEngine(b, cloud).sync();
+    await b.execute({ type: "taskAction", id: task.id, action: "complete" });
+    await b.execute({ type: "taskAction", id: task.id, action: "archive" });
+    await new SyncEngine(b, cloud).sync(); await new SyncEngine(reopened, cloud).sync();
+    await reopened.execute({ type: "restoreTask", id: task.id });
+    await new SyncEngine(reopened, cloud).sync(); await new SyncEngine(b, cloud).sync();
+    const final = await b.read();
+    expect(final.data.tasks).toHaveLength(1);
+    expect(final.data.tasks[0]).toMatchObject({ id: task.id, deadline: task.deadline, description: "Offline syllabus\nSecond line", status: "open", archived: false });
+    expect(final.data.task_cards[0]).toMatchObject({ taskId: task.id, workspaceId });
+    expect(final.data.task_events.some((e) => e.kind === "completed" && e.taskId === task.id)).toBe(true);
+  });
+  it("retains conflicting syllabus drafts when two offline clients edit the same task", async () => {
+    const a = repo(), b = repo(), cloud = new TestCloud();
+    await a.execute({ type: "createTask", input });
+    await new SyncEngine(a, cloud).sync(); await new SyncEngine(b, cloud).sync();
+    const task = (await a.read()).data.tasks[0];
+    await a.execute({ type: "syllabus", id: task.id, text: "Client A draft", expectedVersion: task.version });
+    await b.execute({ type: "syllabus", id: task.id, text: "Client B draft", expectedVersion: task.version });
+    await new SyncEngine(a, cloud).sync(); await new SyncEngine(b, cloud).sync();
+    const conflict = (await b.read()).conflicts.find((c) => c.recordId === task.id)!;
+    expect(conflict.local).toMatchObject({ description: "Client B draft" });
+    expect(conflict.remote).toMatchObject({ description: "Client A draft" });
+  });
   it("syncs offline task lists across two clients without duplicates or sharing local history visibility", async () => {
     const cloud = new TestCloud(), a = repo(), b = repo();
     await a.execute({ type: "workspace", name: "Study" });

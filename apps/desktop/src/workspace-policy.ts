@@ -12,7 +12,7 @@ export function assertWorkspaceCommand(snapshot: Snapshot, workspaceId: string, 
   const allowed = command.type === "createTask" ? command.workspaceId === workspaceId
     : command.type === "workspace" ? !command.id || command.id === workspaceId
     : command.type === "archiveWorkspace" ? command.id === workspaceId
-    : command.type === "taskAction" || command.type === "editTask" ? ownsTask(command.id)
+    : command.type === "taskAction" || command.type === "editTask" || command.type === "syllabus" ? ownsTask(command.id)
     : command.type === "taskCard" || command.type === "checkItem" || command.type === "note" ? ownsTask(command.taskId)
     : false;
   if (!allowed) throw Error("Action is outside this note");

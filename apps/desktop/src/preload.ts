@@ -5,6 +5,14 @@ contextBridge.exposeInMainWorld(
   "timoza",
   Object.freeze({
     role,
+    history: (userId: string, workspaceId?: string) => ipcRenderer.invoke("history:open", userId, workspaceId),
+    onHistoryOpened: (fn: (workspaceId: string | null) => void) => {
+      const listener = (_event: Electron.IpcRendererEvent, workspaceId: string | null) => fn(workspaceId);
+      ipcRenderer.on("history:opened", listener);
+      return () => ipcRenderer.removeListener("history:opened", listener);
+    },
+    showTask: (userId: string, taskId: string) => ipcRenderer.invoke("task:show", userId, taskId),
+    fitWorkspace: (userId: string, workspaceId: string, height: number) => ipcRenderer.invoke("workspace:fit", userId, workspaceId, height),
     update: (action: string) => ipcRenderer.invoke('updates:action', action),
     workspaceWindow: (action: string, userId: string, workspaceId: string) =>
       ipcRenderer.invoke("workspace:window", action, userId, workspaceId),

@@ -56,6 +56,24 @@ afterAll(async () => {
   await pg.close();
 });
 describe("actual PostgreSQL migration and authorization", () => {
+  it("accepts syllabus/restore documents through the unchanged protected RPC and preserves owner isolation", async () => {
+    await pg.exec("begin");
+    try {
+      let state = applyCommand(a, { type: "workspace", name: "1.3 paper fixture" });
+      const workspaceId = state.data.workspaces.at(-1)!.id;
+      state = applyCommand(state, { type: "createTask", workspaceId, input });
+      const task = state.data.tasks.at(-1)!;
+      state = applyCommand(state, { type: "syllabus", id: task.id, text: "Syllabus\nMultiline preserved", expectedVersion: task.version });
+      state = applyCommand(state, { type: "taskAction", id: task.id, action: "complete" });
+      state = applyCommand(state, { type: "taskAction", id: task.id, action: "archive" });
+      state = applyCommand(state, { type: "restoreTask", id: task.id });
+      for (const op of state.operations) expect((await push(op)).conflict).toBe(false);
+      const rows = await pg.query<{ payload: Record<string, unknown> }>("select payload from tasks where id=$1", [task.id]);
+      expect(rows.rows[0].payload).toMatchObject({ id: task.id, description: "Syllabus\nMultiline preserved", deadline: task.deadline, status: "open", archived: false });
+      expect((await pg.query<{ payload: { workspaceId: string } }>("select payload from task_cards where id=$1", [task.id])).rows[0].payload.workspaceId).toBe(workspaceId);
+      await as(B); expect((await pg.query("select id from tasks where id=$1", [task.id])).rows).toHaveLength(0);
+    } finally { await pg.exec("rollback"); }
+  });
   it("accepts optional immutable history snapshots using the existing JSONB schema", async () => {
     await pg.exec("begin");
     try {
@@ -366,8 +384,15 @@ describe("actual PostgreSQL migration and authorization", () => {
     );
   });
   it("claims push once and acknowledges delivery using a protected server function", async () => {
+    // This scheduler fixture has its own owner, so other tests' deadlines cannot
+    // become accidental notification candidates when the calendar advances.
+    await pg.exec("begin; reset role");
+    const owner = v4();
+    try {
+    await pg.query("insert into auth.users(id) values ($1)", [owner]);
+    await as(owner);
     const next = applyCommand(
-      applyCommand(a, {
+      applyCommand(emptySnapshot(owner), {
         type: "createTask",
         input: {
           ...input,
@@ -382,7 +407,7 @@ describe("actual PostgreSQL migration and authorization", () => {
     await pg.query(
       "insert into push_subscriptions(user_id,endpoint,subscription) values($1,$2,$3::jsonb)",
       [
-        A,
+        owner,
         endpoint,
         JSON.stringify({ endpoint, keys: { auth: "test", p256dh: "test" } }),
       ],
@@ -405,12 +430,13 @@ describe("actual PostgreSQL migration and authorization", () => {
       row.delivery_key,
       row.reminder_version,
     ]);
-    await as(A);
+    await as(owner);
     const reminder = await pg.query<{
       payload: { deliveredAt: string };
       version: number;
     }>("select payload,version from reminders where id=$1", [row.reminder_id]);
     expect(reminder.rows[0].payload.deliveredAt).toBeTruthy();
     expect(reminder.rows[0].version).toBe(row.reminder_version + 1);
+    } finally { await pg.exec("rollback"); }
   });
 });

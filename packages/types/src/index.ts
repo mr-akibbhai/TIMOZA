@@ -256,6 +256,8 @@ export interface Snapshot {
   lastSyncedAt: string | null;
 }
 export type Command =
+  | { type: "syllabus"; id: string; text: string; expectedVersion: number }
+  | { type: "restoreTask"; id: string }
   | {
       type: "createTask";
       input: TaskInput;
@@ -327,6 +329,10 @@ export interface Repository {
   close?(): void;
 }
 export interface DesktopBridge {
+  history(userId: string, workspaceId?: string): Promise<void>;
+  onHistoryOpened(fn: (workspaceId: string | null) => void): () => void;
+  showTask(userId: string, taskId: string): Promise<string>;
+  fitWorkspace(userId: string, workspaceId: string, height: number): Promise<void>;
   update(action: 'status' | 'check' | 'download' | 'install'): Promise<DesktopUpdateState>;
   readonly role: "dashboard" | "widget" | "note" | "workspace";
   initializeAccount(userId: string | null): Promise<void>;

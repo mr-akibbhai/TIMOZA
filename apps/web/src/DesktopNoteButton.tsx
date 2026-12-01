@@ -14,7 +14,7 @@ export function DesktopNoteButton({ task }: { task: Task }) {
       size="sm"
       className="show-on-desktop"
       aria-label={`Show on Desktop: ${task.title}`}
-      onClick={() => void window.timoza!.note("open", snapshot.userId, task.id)
+      onClick={() => void window.timoza!.showTask(snapshot.userId, task.id)
         .catch((error: Error) => useUI.getState().notify(error.message))}
     >
       <Monitor size={15} /> Show on Desktop

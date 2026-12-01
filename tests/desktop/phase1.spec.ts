@@ -2,7 +2,7 @@ import { _electron as electron, expect, test, type ElectronApplication, type Pag
 import { mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { waitForInitialDocument } from "./readiness";
+import { openAdvancedTools, waitForInitialDocument } from "./readiness";
 
 let app: ElectronApplication, dashboard: Page, userData: string;
 const launch = async (hidden = false) => {
@@ -17,6 +17,10 @@ const launch = async (hidden = false) => {
   dashboard = app.windows().find((w) => w.url().startsWith("file:") && !w.url().includes("#"))!;
   await dashboard.waitForLoadState("domcontentloaded");
   await expect.poll(() => dashboard.evaluate(() => window.timoza!.currentAccount())).toBeTruthy();
+  // Clicking a hidden window would itself reveal it and invalidate the startup check.
+  if (!hidden) await openAdvancedTools(dashboard);
+  await dashboard.evaluate(() => window.timoza!.widget("show"));
+  await expect.poll(() => app.windows().some((w) => w.url().includes("#widget"))).toBe(true);
   expect(await app.evaluate(({ app }) => app.getPath("userData"))).toBe(userData);
 };
 const fixture = (title: string) => dashboard.evaluate(async (title) => {
@@ -31,7 +35,7 @@ const show = async (task: { uid: string; id: string }) => {
   await dashboard.evaluate(({ uid, id }) => window.timoza!.note("open", uid, id), task);
   await expect.poll(() => app.windows().filter((w) => w.url().includes(`#note=${task.id}`)).length).toBe(1);
   const page = app.windows().find((w) => w.url().includes(`#note=${task.id}`))!;
-  await expect(page.locator(".sticky-title")).toBeVisible();
+  await expect(page.locator(".paper-task-title")).toBeVisible();
   return page;
 };
 const switchLocalWorkspace = async (uid: string) => {
@@ -39,6 +43,7 @@ const switchLocalWorkspace = async (uid: string) => {
   await dashboard.evaluate((uid) => localStorage.setItem("timoza-local-id", uid), uid);
   await dashboard.reload();
   await expect.poll(() => dashboard.evaluate(() => window.timoza!.currentAccount())).toBe(uid);
+  await openAdvancedTools(dashboard);
   await expect(dashboard.getByRole("button", { name: "New task", exact: true })).toBeVisible();
 };
 
@@ -48,42 +53,43 @@ test.beforeEach(async () => {
 });
 test.afterEach(async () => { await app?.close(); }); // Retain isolated fixtures for diagnosis.
 
-test("one-click native task windows are unique, topmost, readable, pinnable and dismissible", async () => {
+test("explicit legacy task windows remain unique, topmost, readable, pinnable and dismissible", async () => {
   const task = await fixture("Phase 1 native task");
-  const button = dashboard.getByRole("button", { name: "Show on Desktop: Phase 1 native task", exact: true });
-  await button.click();
+  const reveal = () => dashboard.evaluate(({ uid, id }) => window.timoza!.note("open", uid, id), task);
+  await reveal();
   const note = await show(task);
-  await button.click();
+  await reveal();
   expect(app.windows().filter((w) => w.url().includes(`#note=${task.id}`))).toHaveLength(1);
-  await expect(note.getByRole("checkbox", { name: "On top" })).toBeChecked();
-  await expect(note.locator("time")).toContainText("Deadline");
-  await expect(note.locator("time")).toHaveAttribute("datetime", "2027-12-01T12:00:00Z");
-  await expect(note.locator(".sticky-countdown")).toBeVisible();
-  await expect(note.locator(".note-state")).toContainText("Upcoming");
-  await note.getByRole("checkbox", { name: "On top" }).uncheck();
+  expect(await dashboard.evaluate(({ uid, id }) => window.timoza!.noteState(uid, id), task)).toEqual({ alwaysOnTop: true });
+  await expect(note.locator(".paper-countdown")).toHaveAttribute("title", /Deadline:/);
+  await expect(note.locator(".paper-countdown")).toHaveAttribute("data-deadline", "2027-12-01T12:00:00Z");
+  await expect(note.locator(".paper-countdown")).toBeVisible();
+  await expect(note.locator(".paper-task")).toHaveAttribute("data-task-state", "upcoming");
+  await dashboard.evaluate(({ uid, id }) => window.timoza!.note("topmost", uid, id, false), task);
   expect(await dashboard.evaluate(({ uid, id }) => window.timoza!.noteState(uid, id), task)).toEqual({ alwaysOnTop: false });
-  await note.getByLabel("Display mode for Phase 1 native task").selectOption("compact");
+  await dashboard.evaluate(({ uid, id }) => window.timoza!.execute(uid, { type: "taskCard", taskId: id, layout: { mode: "compact", width: 340, height: 300 } }), task);
   await expect.poll(() => note.evaluate(() => {
-    const elements = document.querySelectorAll(".sticky-title, time, .sticky-countdown, .note-state");
+    const elements = document.querySelectorAll(".paper-task-title, .paper-countdown");
     return [...elements].every((e) => { const r = e.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; });
   })).toBe(true);
-  await note.getByRole("button", { name: "Phase 1 native task", exact: true }).click();
+  await note.getByRole("button", { name: "Task actions: Phase 1 native task", exact: true }).click();
+  await note.getByRole("menuitem", { name: "Edit task", exact: true }).click();
   await expect(note.getByRole("dialog").getByLabel("Task title")).toHaveValue("Phase 1 native task");
   await note.getByRole("dialog").getByRole("button", { name: "Cancel", exact: true }).click();
-  await note.getByRole("button", { name: "Close note Phase 1 native task", exact: true }).click();
+  await dashboard.evaluate(({ uid, id }) => window.timoza!.note("close", uid, id), task);
   await expect.poll(() => app.windows().filter((w) => w.url().includes(`#note=${task.id}`)).length).toBe(0);
   const snapshot = await dashboard.evaluate(({ uid }) => window.timoza!.read(uid), task);
   expect(snapshot.data.tasks.find((t) => t.id === task.id)?.status).toBe("open");
   await show(task);
   await app.evaluate(({ BrowserWindow }, id) => BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes(id))!.minimize(), task.id);
-  await button.click();
+  await reveal();
   expect(await app.evaluate(({ BrowserWindow }, id) => BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes(id))!.isMinimized(), task.id)).toBe(false);
 });
 
 test("open notes and manually resized Mini survive hidden restart without changing task UUIDs or the outbox", async () => {
   const task = await fixture("Restored native task");
-  const note = await show(task);
-  await note.getByRole("checkbox", { name: "On top" }).uncheck();
+  await show(task);
+  await dashboard.evaluate(({ uid, id }) => window.timoza!.note("topmost", uid, id, false), task);
   const bounds = await app.evaluate(({ BrowserWindow }, id) => {
     const w = BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes(id))!;
     w.setBounds({ x: 90, y: 100, width: 490, height: 530 });
@@ -107,9 +113,10 @@ test("open notes and manually resized Mini survive hidden restart without changi
   await writeFile(join(userData, "active-user.json"), JSON.stringify("9bab1919-28c0-4c81-8fe9-d148922b9abb"));
   await launch(true);
   await expect.poll(() => app.windows().filter((w) => w.url().includes(`#note=${task.id}`)).length).toBe(1);
-  expect(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((w) => !w.webContents.getURL().includes("#"))!.isVisible())).toBe(false);
+  expect(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().startsWith("file:") && !w.webContents.getURL().includes("#"))!.isVisible())).toBe(false);
   const restored = app.windows().find((w) => w.url().includes(`#note=${task.id}`))!;
-  await expect(restored.getByRole("checkbox", { name: "On top" })).not.toBeChecked();
+  await expect(restored.locator(".paper-task-title")).toBeVisible();
+  expect(await dashboard.evaluate(({ uid, id }) => window.timoza!.noteState(uid, id), task)).toEqual({ alwaysOnTop: false });
   await expect.poll(() => app.evaluate(({ BrowserWindow }, id) => BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes(id))!.getBounds(), task.id)).toEqual(bounds);
   await expect.poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes("#widget"))!.getBounds())).toEqual(mini);
   const after = await dashboard.evaluate(({ uid }) => window.timoza!.read(uid), task);
@@ -128,7 +135,8 @@ test("account switches restore only their own windows and reject stale or auxili
   await switchLocalWorkspace(second);
   expect(app.windows().some((w) => w.url().includes(a.id))).toBe(false);
   const b = await fixture("Account B private task"), note = await show(b);
-  const blocked = await note.evaluate(async ({ a, b }) => {
+  const foreignWorkspace = await dashboard.evaluate(async (uid) => (await window.timoza!.execute(uid, { type: "workspace", name: "Another private note" })).data.workspaces.at(-1)!.id, b.uid);
+  const blocked = await note.evaluate(async ({ a, b, foreignWorkspace }) => {
     const requests = [
       () => window.timoza!.initializeAccount(a.uid),
       () => window.timoza!.read(a.uid),
@@ -136,10 +144,11 @@ test("account switches restore only their own windows and reject stale or auxili
       () => window.timoza!.note("open", a.uid, a.id),
       () => window.timoza!.note("close", b.uid, a.id),
       () => window.timoza!.note("topmost", b.uid, b.id, "yes" as never),
+      () => window.timoza!.history(b.uid, foreignWorkspace),
     ];
     return Promise.all(requests.map(async (request) => { try { await request(); return false; } catch { return true; } }));
-  }, { a, b });
-  expect(blocked).toEqual([true, true, true, true, true, true]);
+  }, { a, b, foreignWorkspace });
+  expect(blocked).toEqual([true, true, true, true, true, true, true]);
   await expect.poll(() => app.windows().some((w) => w.url().includes("#widget"))).toBe(true);
   const widget = app.windows().find((w) => w.url().includes("#widget"))!;
   expect(await widget.evaluate(async () => { try { await window.timoza!.initializeAccount(null); return false; } catch { return true; } })).toBe(true);
@@ -157,7 +166,8 @@ test("dismissed, completed and deleted notes stay closed across restart and pres
   const closed = await fixture("Dismissed task"), completed = await fixture("Completed task"), deleted = await fixture("Deleted task");
   await show(closed); const completedNote = await show(completed); await show(deleted);
   await dashboard.evaluate(({ uid, id }) => window.timoza!.note("close", uid, id), closed);
-  await completedNote.getByRole("button", { name: "Complete Completed task", exact: true }).click();
+  await completedNote.getByRole("button", { name: "Task actions: Completed task", exact: true }).click();
+  await completedNote.getByRole("menuitem", { name: "Done", exact: true }).click();
   await dashboard.evaluate(({ uid, id }) => window.timoza!.execute(uid, { type: "taskAction", id, action: "delete" }), deleted);
   await expect.poll(() => app.windows().filter((w) => w.url().includes("#note=")).length).toBe(0);
   await app.close(); await launch();
@@ -169,7 +179,7 @@ test("dismissed, completed and deleted notes stay closed across restart and pres
   expect(snapshot.data.task_events.some((h) => h.taskId === completed.id && h.kind === "completed")).toBe(true);
   // A user can still explicitly inspect a completed task; it will not auto-restore.
   const page = await show(completed);
-  await expect(page.locator(".note-state")).toContainText("Completed");
+  await expect(page.locator(".paper-task")).toHaveAttribute("data-task-state", "completed");
 });
 
 test("native notes refresh immediately after simulated wake and clock changes with the dashboard minimized", async () => {
@@ -181,10 +191,10 @@ test("native notes refresh immediately after simulated wake and clock changes wi
     Date.now = () => Date.parse("2028-01-01T00:00:00Z");
   });
   await app.evaluate(({ powerMonitor }) => { powerMonitor.emit("resume"); });
-  await expect(note.locator(".note-state")).toContainText("Overdue");
-  await expect(note.locator(".sticky-countdown")).toBeVisible();
+  await expect(note.locator(".paper-task")).toHaveAttribute("data-task-state", "overdue");
+  await expect(note.locator(".paper-countdown")).toBeVisible();
   await note.evaluate(() => { Date.now = () => Date.parse("2027-12-01T11:59:30Z"); window.dispatchEvent(new Event("focus")); });
-  await expect(note.locator(".note-state")).toContainText("Due soon");
+  await expect(note.locator(".paper-task")).toHaveAttribute("data-task-state", "due soon");
   const s = await dashboard.evaluate(({ uid }) => window.timoza!.read(uid), task);
   expect(s.data.tasks.find((t) => t.id === task.id)?.status).toBe("open");
   expect(s.data.tasks.find((t) => t.id === task.id)?.deadline).toBe("2027-12-01T12:00:00Z");
@@ -233,5 +243,5 @@ test("reloading the dashboard Sticky widget page cannot change its native accoun
   expect(await dashboard.evaluate(() => window.timoza!.currentAccount())).toBe(task.uid);
   await expect.poll(() => app.windows().some((w) => w.url().includes(task.id))).toBe(true);
   const note = app.windows().find((w) => w.url().includes(task.id))!;
-  await expect(note.locator(".sticky-title")).toBeVisible();
+  await expect(note.locator(".paper-task-title")).toBeVisible();
 });

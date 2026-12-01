@@ -7,7 +7,7 @@ import {
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { waitForInitialDocument } from "./readiness";
+import { openAdvancedTools, waitForInitialDocument } from "./readiness";
 let app: ElectronApplication;
 let userData: string;
 test.describe.configure({ mode: "serial" });
@@ -19,6 +19,9 @@ const launch = async () => {
     env: { ...process.env, TIMOZA_TEST: "1", TIMOZA_TEST_DATA: userData },
   });
   await waitForInitialDocument(app);
+  const controller = app.windows().find((p) => p.url().startsWith("file:") && !p.url().includes("#"))!;
+  await openAdvancedTools(controller);
+  await controller.evaluate(() => window.timoza!.widget("show"));
   return app;
 };
 test.beforeAll(async () => {
@@ -217,7 +220,7 @@ test("independent floating notes keep secure IPC, topmost and per-window bounds"
     .toBe(2);
   const first = app.windows().find((w) => w.url().includes(ids.taskIds[0]))!;
   await expect(
-    first.getByRole("button", { name: "Floating networks", exact: true }),
+    first.getByRole("button", { name: "Task actions: Floating networks", exact: true }),
   ).toBeVisible();
   expect(
     await first.evaluate(() => ({
@@ -256,7 +259,7 @@ test("independent floating notes keep secure IPC, topmost and per-window bounds"
     { uid: ids.uid, other: ids.taskIds[1] },
   );
   expect(rejected).toEqual([true, true, true]);
-  await first.getByRole("checkbox", { name: "On top" }).check();
+  await dashboard.evaluate(({ uid, id }) => window.timoza!.note("topmost", uid, id, true), { uid: ids.uid, id: ids.taskIds[0] });
   await expect
     .poll(() =>
       app.evaluate(
@@ -275,9 +278,7 @@ test("independent floating notes keep secure IPC, topmost and per-window bounds"
     window.setBounds({ x: 120, y: 140, width: 480, height: 520 });
     return window.getBounds();
   }, ids.taskIds[0]);
-  await first
-    .getByRole("button", { name: "Close note Floating networks", exact: true })
-    .click();
+  await dashboard.evaluate(({ uid, id }) => window.timoza!.note("close", uid, id), { uid: ids.uid, id: ids.taskIds[0] });
   await expect
     .poll(() => app.windows().filter((w) => w.url().includes("#note=")).length)
     .toBe(1);

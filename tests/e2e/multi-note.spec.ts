@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { openAdvancedTools } from "./readiness";
 test.setTimeout(60000);
 const create = async (page: Page, name: string) => {
   await page.getByRole("button", { name: "Add Note", exact: true }).click();
@@ -10,14 +11,14 @@ const add = async (page: Page, name: string, description = "A short description.
   await page.getByRole("button", { name: "Add Task", exact: true }).click();
   const editor = page.getByRole("dialog", { name: "Make room for what matters", exact: true });
   await editor.getByLabel("Task title", { exact: true }).fill(name);
-  await editor.getByLabel("Description", { exact: true }).fill(description);
+  await editor.getByLabel("Syllabus", { exact: true }).fill(description);
   await editor.getByLabel("Deadline", { exact: false }).fill("2027-01-01T18:00");
   await editor.getByRole("button", { name: "Create task", exact: true }).click();
   await expect(editor).toBeHidden();
 };
 const close = (page: Page) => page.getByRole("button", { name: "Close note window", exact: true }).click();
 const navigate = (page: Page, name: string) => page.getByRole("navigation", { name: "Main navigation" }).getByRole("button", { name, exact: true }).click();
-test.beforeEach(async ({ page }) => { await page.goto("/"); await expect(page.getByRole("button", { name: "Add Note", exact: true })).toBeVisible(); });
+test.beforeEach(async ({ page }) => { await page.goto("/"); await openAdvancedTools(page); await expect(page.getByRole("button", { name: "Add Note", exact: true })).toBeVisible(); });
 
 test("web notes create offline, hold several tasks and persist their separate collections", async ({ page, context }) => {
   const note = await create(page, "Offline study");
@@ -31,6 +32,7 @@ test("web notes create offline, hold several tasks and persist their separate co
   const second = await create(page, "Personal"); await add(page, "Reading");
   await expect(second.locator(".note-list-task")).toHaveCount(1); await close(page);
   await context.setOffline(false); await page.reload();
+  await openAdvancedTools(page);
   await page.getByRole("button", { name: "Open note Offline study", exact: true }).click();
   expect(await page.locator(".note-list-task").evaluateAll((items) => items.map((e) => e.getAttribute("data-testid")))).toEqual(ids);
   await expect(page.locator(".note-count")).toHaveText("2 active · 0 completed");

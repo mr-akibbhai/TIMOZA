@@ -7,6 +7,7 @@ import { formatDate } from "@timoza/utils";
 import { useApp } from "./context";
 import { useUI } from "./state";
 import "./note-workspace.css";
+import { PaperNote } from "./PaperNote";
 
 const report = (error: unknown) => useUI.getState().notify(error instanceof Error ? error.message : String(error));
 
@@ -189,6 +190,5 @@ export function FloatingWorkspace({ workspaceId }: { workspaceId: string }) {
   const { snapshot } = useApp();
   const workspace = snapshot.data.workspaces.find((w) => w.id === workspaceId && !w.layout.closed);
   if (!workspace) return <div className="boot-screen"><p>This note is archived or unavailable in the current account.</p></div>;
-  return <main className="floating-workspace-route"><NoteWorkspace key={workspaceId} workspace={workspace} native
-    close={() => void window.timoza!.workspaceWindow("close", snapshot.userId, workspace.id).catch(report)} /></main>;
+  return <main className="floating-workspace-route"><PaperNote key={workspaceId} workspace={workspace} native /></main>;
 }

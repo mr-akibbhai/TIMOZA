@@ -30,10 +30,18 @@ describe("native geometry across display changes", () => {
 });
 
 describe("device-local preferences", () => {
+  it("preserves 1.2.1 workspace geometry without enabling content auto-resize", () => {
+    const file = join(mkdtempSync(join(tmpdir(), "timoza-121-prefs-")), "windows.json");
+    const legacy = { open: true, alwaysOnTop: false, minimized: false, mode: "normal", scrollTop: 90, bounds: left };
+    writeFileSync(file, JSON.stringify({ version: 1, workspaces: { [key]: legacy }, notes: {} }));
+    const original = readFileSync(file, "utf8"), state = new WindowStateStore(file);
+    expect(state.workspaces[key]).toEqual({ ...legacy, autoSize: false });
+    expect(readFileSync(file, "utf8")).toBe(original);
+  });
   it("keeps multi-task note preferences separate from legacy single-task windows", () => {
     const file = join(mkdtempSync(join(tmpdir(), "timoza-note-prefs-")), "windows.json");
     const state = new WindowStateStore(file);
-    state.workspaces[key] = { open: true, alwaysOnTop: false, minimized: true, mode: "compact", scrollTop: 125, bounds: primary };
+    state.workspaces[key] = { open: true, alwaysOnTop: false, autoSize: false, minimized: true, mode: "compact", scrollTop: 125, bounds: primary };
     state.notes[key] = { open: false, alwaysOnTop: true, bounds: left };
     state.save();
     const restored = new WindowStateStore(file);

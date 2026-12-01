@@ -1,3 +1,17 @@
+# TIMOZA 1.3.0 local candidate — 1 December 2026
+
+Keep your time visible. Keep your progress moving.
+
+- Minimal, frameless desktop paper notes with multiple vertically stacked tasks and one top-left navigation menu. Tasks scroll inside each note; fresh windows adapt to content until manually resized.
+- Independent, inline multiline **Syllabus** sections reuse the existing description field. Saves check the task version; a stale draft stays visible for review instead of replacing newer text.
+- Each task retains its own deadline, timezone and wall-clock countdown. Sleep/resume and clock/display-change handling reuse the existing native lifecycle.
+- Separate **Previous Tasks** window with search, active/completed/archived filters and restoration of the original task UUID and note. Task title/right-click menus expose completion, editing, movement and confirmed deletion without permanent toolbars.
+- Completing one task leaves the other tasks active; an all-completed note closes. Repeated restores reveal the same native window and never clone tasks.
+- Existing advanced management, recurrence, backups, conflicts, Mini, authentication and synchronization remain available. Notes restore per account with saved bounds, pin and scroll preferences.
+- No database migration, hosted data change or backend replacement. Existing SQLite/IndexedDB records and outbox are preserved; unassigned legacy tasks receive a reusable owner-specific note only when opened.
+
+This is an uncommitted local review candidate. Stable 1.2.1, production and its versioned binaries remain unchanged. See [1.3 validation and acceptance limits](docs/PAPER-NOTES-1.3.md); local tests do not establish live account/email or cross-device acceptance. Unsigned candidates are not trusted public releases.
+
 # TIMOZA 1.2.1 candidate — 30 November 2026
 
 Keep your time visible. Keep your progress moving.
