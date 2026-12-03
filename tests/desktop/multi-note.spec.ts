@@ -57,6 +57,9 @@ test("long lists scroll under the menu strip and restore geometry, pin, size and
   await expect.poll(() => dashboard.evaluate(async ({ uid, id }) => (await window.timoza!.workspacePreferences(uid, id)).scrollTop, { uid: s.userId, id: a.id })).toBeGreaterThan(0);
   expect(await a.page.locator(".paper-drag-strip").boundingBox()).toEqual(header); expect(await list.evaluate((e) => e.scrollHeight > e.clientHeight)).toBe(true);
   await paperOptions(dashboard, a.id); await dashboard.getByRole("checkbox", { name: "Always on top", exact: true }).uncheck();
+  await expect(dashboard.getByRole("checkbox", { name: "Always on top", exact: true })).toBeEnabled();
+  await expect.poll(() => dashboard.evaluate(async ({ uid, id }) => (await window.timoza!.workspacePreferences(uid, id)).alwaysOnTop, { uid: s.userId, id: a.id })).toBe(false);
+  expect(await app.evaluate(({ BrowserWindow }, id) => BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes(id))!.isAlwaysOnTop(), a.id)).toBe(false);
   const bounds = await app.evaluate(({ BrowserWindow }, id) => { const w = BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes(id))!; w.emit("will-resize", { preventDefault() {} }, w.getBounds(), {}); w.setBounds({ x: 90, y: 100, width: 470, height: 560 }); return w.getBounds(); }, a.id);
   await app.close(); await launch(); await expect.poll(() => notePages().length).toBe(1);
   const restored = notePages()[0]; await expect.poll(() => app.evaluate(({ BrowserWindow }, id) => BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes(id))!.getBounds(), a.id)).toEqual(bounds);

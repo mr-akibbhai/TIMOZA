@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@timoza/ui";
 import type { Workspace, WorkspaceWindowPreferences } from "@timoza/types";
 import { formatDate } from "@timoza/utils";
@@ -17,14 +17,31 @@ export function PreviousTasks({ selectedNote, selectNote, openTask, advanced, cl
   const note = snapshot.data.workspaces.find((w) => w.id === selectedNote);
   const [name, setName] = useState(note?.name ?? "");
   const [preferences, setPreferences] = useState<WorkspaceWindowPreferences | null>(null);
-  useEffect(() => { let active = true; setName(note?.name ?? ""); setPreferences(null);
+  const preferenceScope = useRef(0);
+  useEffect(() => { let active = true; preferenceScope.current++; setName(note?.name ?? ""); setPreferences(null);
     if (note && window.timoza) void window.timoza.workspacePreferences(snapshot.userId, note.id).then((p) => { if (active) setPreferences(p); }).catch(() => {});
-    return () => { active = false; };
+    return () => { active = false; preferenceScope.current++; };
   }, [note?.id, note?.name, snapshot.userId, activation]);
   const run = async (action: () => Promise<void>) => {
     if (busy) return; setBusy(true); setError("");
     try { await action(); } catch (e) { setError(e instanceof Error ? e.message : "Could not open this task"); } finally { setBusy(false); }
   };
+  function setPinned(alwaysOnTop: boolean) {
+    if (!note || !preferences || busy) return;
+    const previous = preferences, scope = preferenceScope.current;
+    // Controlled inputs must acknowledge the click before awaiting native IPC.
+    setPreferences({ ...previous, alwaysOnTop });
+    void run(async () => {
+      try {
+        const saved = await window.timoza!.workspacePreferences(snapshot.userId, note.id, { alwaysOnTop });
+        if (scope === preferenceScope.current) setPreferences(saved);
+      } catch (e) {
+        if (scope !== preferenceScope.current) return;
+        setPreferences(previous);
+        throw e;
+      }
+    });
+  }
   const tasks = useMemo(() => snapshot.data.tasks.filter((t) => !t.deletedAt && `${t.title} ${t.description}`.toLowerCase().includes(search.toLowerCase()) &&
     (filter === "all" || (filter === "archived" ? t.archived : filter === "completed" ? t.status === "completed" : t.status === "open" && !t.archived)))
     .sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt)), [snapshot.data.tasks, search, filter]);
@@ -51,7 +68,7 @@ export function PreviousTasks({ selectedNote, selectNote, openTask, advanced, cl
       {window.timoza && <>
         <Button variant="ghost" onClick={() => void run(async () => { await window.timoza!.workspaceWindow("open", snapshot.userId, note.id); setPreferences(await window.timoza!.workspacePreferences(snapshot.userId, note.id)); })}>Show note on Desktop</Button>
         {preferences && <>
-          <label><input type="checkbox" checked={preferences.alwaysOnTop} onChange={(e) => void run(async () => setPreferences(await window.timoza!.workspacePreferences(snapshot.userId, note.id, { alwaysOnTop: e.target.checked })))} />Always on top</label>
+          <label><input type="checkbox" checked={preferences.alwaysOnTop} disabled={busy} onChange={(e) => setPinned(e.currentTarget.checked)} />Always on top</label>
           <label>Size <select aria-label="Note display mode" value={preferences.mode} onChange={(e) => void run(async () => setPreferences(await window.timoza!.workspacePreferences(snapshot.userId, note.id, { mode: e.target.value as WorkspaceWindowPreferences["mode"] })))}>{["compact", "normal", "expanded"].map((m) => <option key={m}>{m}</option>)}</select></label>
           <Button variant="ghost" onClick={() => void run(() => window.timoza!.workspaceWindow("minimize", snapshot.userId, note.id))}>Minimize note</Button>
           <Button variant="ghost" onClick={() => void run(async () => { await window.timoza!.workspaceWindow("close", snapshot.userId, note.id); setPreferences(null); })}>Close note</Button>
