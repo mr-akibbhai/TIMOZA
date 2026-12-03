@@ -5,6 +5,7 @@ contextBridge.exposeInMainWorld(
   "timoza",
   Object.freeze({
     role,
+    windowControl: (action: string) => ipcRenderer.invoke("window:control", action),
     history: (userId: string, workspaceId?: string) => ipcRenderer.invoke("history:open", userId, workspaceId),
     onHistoryOpened: (fn: (workspaceId: string | null) => void) => {
       const listener = (_event: Electron.IpcRendererEvent, workspaceId: string | null) => fn(workspaceId);

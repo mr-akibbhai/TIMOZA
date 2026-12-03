@@ -19,7 +19,9 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 import { SqliteStore } from "./sqlite";
-import { validateCommand } from "@timoza/core";
+import { validateCommand, needsExpiryCompletion } from "@timoza/core";
+import { trayWindowActions } from "./tray-actions";
+import { PRODUCT_VERSION_LABEL } from "@timoza/utils";
 import { fitBounds, shouldRestoreTask, WindowStateStore, workspacePreferenceSchema, type Bounds } from "./window-state";
 import { assertWorkspaceCommand } from "./workspace-policy";
 let dashboard: BrowserWindow | null = null,
@@ -30,7 +32,7 @@ let dashboard: BrowserWindow | null = null,
   activeUser: string | null = null;
 let prefs: Settings["widget"] = {
   expanded: false,
-  alwaysOnTop: true,
+  alwaysOnTop: false,
   opacity: 1,
   startup: false,
 };
@@ -117,7 +119,7 @@ function openWorkspace(userId: string, workspaceId: string, restoring = false) {
   const prior = windowState.workspaces[key], area = screen.getPrimaryDisplay().workArea;
   const bounds = fitted(prior?.bounds ?? { x: area.x + 50 + workspaceWindows.size * 28,
     y: area.y + 50 + workspaceWindows.size * 28, width: 440, height: 560 });
-  windowState.workspaces[key] = { open: true, alwaysOnTop: prior?.alwaysOnTop ?? true,
+  windowState.workspaces[key] = { open: true, alwaysOnTop: false,
     autoSize: prior?.autoSize ?? !prior?.bounds,
     mode: prior?.mode ?? "normal", scrollTop: prior?.scrollTop ?? 0, minimized: restoring && (prior?.minimized ?? false), bounds };
   saveWindowState();
@@ -179,7 +181,7 @@ function openNote(userId: string, taskId: string) {
     });
   windowState.notes[key] = {
     open: shouldRestoreTask(task),
-    alwaysOnTop: prior?.alwaysOnTop ?? (legacy ? card?.alwaysOnTop ?? true : true),
+    alwaysOnTop: false,
     bounds,
   };
   saveWindowState();
@@ -268,7 +270,6 @@ function showDashboard(show = true) {
       title: "TIMOZA · Previous Tasks",
     }, "dashboard", show);
     void dashboard.loadFile(file());
-    dashboard.on("blur", () => { if (dashboard && !dashboard.isDestroyed()) dashboard.setAlwaysOnTop(false); });
     dashboard.on("close", (e) => {
       if (!quitting) {
         e.preventDefault();
@@ -288,7 +289,7 @@ function showDashboard(show = true) {
 }
 function showHistory(workspaceId: string | null = null) {
   showDashboard();
-  dashboard!.setAlwaysOnTop(true);
+  dashboard!.setAlwaysOnTop(false);
   dashboard!.focus();
   dashboard!.webContents.send("history:opened", workspaceId);
 }
@@ -309,7 +310,7 @@ function showWidget() {
       maxHeight: 1000,
       frame: false,
       resizable: true,
-      alwaysOnTop: prefs.alwaysOnTop,
+      alwaysOnTop: false,
       skipTaskbar: true,
       title: "TIMOZA Mini",
     }, "widget");
@@ -342,6 +343,14 @@ function persistPrefs() {
     join(app.getPath("userData"), "widget.json"),
     JSON.stringify(prefs),
   );
+}
+function showApplication() {
+  for (const note of [...workspaceWindows.values(), ...noteWindows.values()]) {
+    if (note.userId !== activeUser || note.window.isDestroyed()) continue;
+    if (note.window.isMinimized()) note.window.restore();
+    note.window.show();
+  }
+  showDashboard();
 }
 function notifyChange() {
   for (const w of BrowserWindow.getAllWindows())
@@ -389,7 +398,7 @@ function activateAccount(uid: string | null) {
     const id = key.slice(37);
     const assigned = snapshot.data.task_cards.filter((c) => c.workspaceId === id);
     if (snapshot.data.workspaces.some((w) => w.id === id && !w.layout.closed) &&
-      (!assigned.length || snapshot.data.tasks.some((t) => assigned.some((c) => c.taskId === t.id) && shouldRestoreTask(t)))) openWorkspace(uid, id, true);
+      (!assigned.length || snapshot.data.tasks.some((t) => assigned.some((c) => c.taskId === t.id) && !t.deletedAt && !t.archived && t.status !== "cancelled"))) openWorkspace(uid, id, true);
     else state.open = false;
   }
   saveWindowState();
@@ -452,6 +461,11 @@ function requireWorkspace(event: Electron.IpcMainInvokeEvent, rawUser: unknown, 
 function runMaintenance() {
   if (!activeUser) return;
   try {
+    const before = store.read(activeUser);
+    if (before.data.tasks.some((t) => needsExpiryCompletion(t, before.data.task_events, Date.now()))) {
+      store.execute(activeUser, { type: "expireTasks", now: new Date(Date.now()).toISOString() });
+      notifyChange();
+    }
     const s = store.execute(activeUser, { type: "maintain" });
     if (s.data.user_settings[0].notifications && Notification.isSupported()) {
       for (const r of dueReminders(s)) {
@@ -480,6 +494,14 @@ function runMaintenance() {
   }
 }
 app.whenReady().then(async () => {
+  app.setAboutPanelOptions({ applicationName: "TIMOZA", applicationVersion: PRODUCT_VERSION_LABEL, version: app.getVersion() });
+  ipcMain.handle("window:control", (event, rawAction) => {
+    trusted(event);
+    const action = z.enum(["minimize", "hide"]).parse(rawAction);
+    const window = BrowserWindow.fromWebContents(event.sender)!;
+    if (action === "minimize") window.minimize();
+    else window.hide();
+  });
   updates = new UpdateManager(app.getVersion(), join(app.getPath('userData'), 'updates'));
   if (!testMode && app.isPackaged && updates.configured) {
     setTimeout(() => void updates.check().catch(() => {}), 30000).unref();
@@ -582,6 +604,7 @@ app.whenReady().then(async () => {
     if (!rawCommand || JSON.stringify(rawCommand).length > 30 * 1024 * 1024)
       throw Error("IPC payload too large");
     const command = validateCommand(rawCommand), bound = boundWorkspace(event);
+    if (command.type === "expireTasks" && event.sender !== dashboard?.webContents) throw Error("Expiry requires the account controller");
     if (bound) assertWorkspaceCommand(store.read(uid), bound.workspaceId, command);
     const next = store.execute(uid, command);
     if (command.type === "taskCard") {
@@ -591,8 +614,8 @@ app.whenReady().then(async () => {
         note = noteWindows.get(`${uid}:${command.taskId}`);
       if (card && note) {
         if (command.alwaysOnTop !== undefined) {
-          note.window.setAlwaysOnTop(card.alwaysOnTop);
-          windowState.notes[`${uid}:${command.taskId}`].alwaysOnTop = card.alwaysOnTop;
+          note.window.setAlwaysOnTop(false);
+          windowState.notes[`${uid}:${command.taskId}`].alwaysOnTop = false;
           saveWindowState();
         }
         if (
@@ -617,7 +640,7 @@ app.whenReady().then(async () => {
       if (note.userId !== uid) continue;
       const workspace = next.data.workspaces.find((w) => w.id === note.workspaceId);
       const ids = new Set(next.data.task_cards.filter((c) => c.workspaceId === note.workspaceId).map((c) => c.taskId));
-      const emptyAfterWork = ids.size > 0 && !next.data.tasks.some((t) => ids.has(t.id) && shouldRestoreTask(t));
+      const emptyAfterWork = ids.size > 0 && !next.data.tasks.some((t) => ids.has(t.id) && !t.deletedAt && !t.archived && t.status !== "cancelled");
       if (!workspace || workspace.layout.closed || emptyAfterWork) note.window.close();
       else note.window.setTitle(`TIMOZA · ${workspace.name}`);
     }
@@ -635,8 +658,9 @@ app.whenReady().then(async () => {
       else {
         const top = z.boolean().parse(rawTop);
         if (!note) throw Error("Note is not open");
-        note.window.setAlwaysOnTop(top);
-        windowState.notes[`${uid}:${taskId}`].alwaysOnTop = top;
+        void top; // Accept the legacy boolean without re-enabling topmost behaviour.
+        note.window.setAlwaysOnTop(false);
+        windowState.notes[`${uid}:${taskId}`].alwaysOnTop = false;
         saveWindowState();
         notifyChange();
       }
@@ -662,7 +686,8 @@ app.whenReady().then(async () => {
     if (!note || !state) throw Error("Note window is not open");
     const patch = workspacePreferenceSchema.partial().strict().parse(rawPatch ?? {});
     Object.assign(state, patch);
-    note.window.setAlwaysOnTop(state.alwaysOnTop);
+    state.alwaysOnTop = false;
+    note.window.setAlwaysOnTop(false);
     if (patch.mode) { state.autoSize = false; applyBounds(note.window, { ...note.window.getNormalBounds(),
       width: patch.mode === "compact" ? 340 : patch.mode === "expanded" ? 620 : 440,
       height: patch.mode === "compact" ? 380 : patch.mode === "expanded" ? 720 : 560 }); }
@@ -681,7 +706,7 @@ app.whenReady().then(async () => {
         widget?.hide();
         break;
       case "dashboard":
-        showDashboard();
+        showApplication();
         break;
       case "toggle":
         widget?.isVisible() ? widget.hide() : showWidget();
@@ -697,7 +722,7 @@ app.whenReady().then(async () => {
     const priorExpanded = prefs.expanded;
     prefs = settingsSchema.shape.widget.parse(patch);
     persistPrefs();
-    widget?.setAlwaysOnTop(prefs.alwaysOnTop);
+    widget?.setAlwaysOnTop(false);
     widget?.setOpacity(prefs.opacity);
     if (widget && priorExpanded !== prefs.expanded)
       applyBounds(widget, { ...widget.getNormalBounds(), height: prefs.expanded ? 620 : 360 });
@@ -711,7 +736,7 @@ app.whenReady().then(async () => {
   tray.setToolTip("TIMOZA · Keep your time visible");
   tray.setContextMenu(
     Menu.buildFromTemplate([
-      { label: "Open TIMOZA", click: () => showDashboard() },
+      trayWindowActions(showApplication, () => { quitting = true; app.quit(); })[0],
       { label: "Show floating widget", click: showWidget },
       { label: "Hide widget", click: () => widget?.hide() },
       { type: "separator" },
@@ -737,16 +762,10 @@ app.whenReady().then(async () => {
           }
         },
       },
-      {
-        label: "Quit TIMOZA",
-        click: () => {
-          quitting = true;
-          app.quit();
-        },
-      },
+      trayWindowActions(showApplication, () => { quitting = true; app.quit(); })[1],
     ]),
   );
-  tray.on("double-click", () => showDashboard());
+  tray.on("double-click", showApplication);
   // Even a startup-hidden launch needs the dashboard to initialize Auth first.
   showDashboard(!process.argv.includes("--hidden"));
   setInterval(runMaintenance, 15000).unref();

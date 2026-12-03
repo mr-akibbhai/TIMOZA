@@ -6,7 +6,7 @@ import type { WorkspaceWindowPreferences } from "@timoza/types";
 import { AppContext, type AppContextValue } from "../../apps/web/src/context";
 import { PreviousTasks } from "../../apps/web/src/PreviousTasks";
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
-const preferences: WorkspaceWindowPreferences = { alwaysOnTop: true, mode: "normal", scrollTop: 0 };
+const preferences: WorkspaceWindowPreferences = { alwaysOnTop: false, mode: "normal", scrollTop: 0 };
 function deferred() {
   let resolve!: (value: WorkspaceWindowPreferences) => void, reject!: (reason: Error) => void;
   const promise = new Promise<WorkspaceWindowPreferences>((yes, no) => { resolve = yes; reject = no; });
@@ -21,39 +21,39 @@ async function fixture() {
   const context = { snapshot, email: null, syncing: false, syncError: null } as unknown as AppContextValue;
   const view = (id: string) => <AppContext.Provider value={context}><PreviousTasks selectedNote={id} selectNote={vi.fn()} openTask={vi.fn()} advanced={vi.fn()} /></AppContext.Provider>;
   const ui = render(view(first.id));
-  await waitFor(() => expect(ui.getByLabelText("Always on top", { exact: true })).toBeDefined());
-  const checkbox = () => ui.getByLabelText("Always on top", { exact: true }) as HTMLInputElement;
-  return { ui, view, checkbox, pending, workspacePreferences, first, second, user: snapshot.userId };
+  await waitFor(() => expect(ui.getByLabelText("Note display mode", { exact: true })).toBeDefined());
+  const control = () => ui.getByLabelText("Note display mode", { exact: true }) as HTMLSelectElement;
+  return { ui, view, control, pending, workspacePreferences, first, second, user: snapshot.userId };
 }
 
-it("updates the controlled checkbox immediately while its real IPC acknowledgement is pending", async () => {
-  const f = await fixture(); expect(f.checkbox().checked).toBe(true);
-  fireEvent.click(f.checkbox());
-  expect(f.workspacePreferences).toHaveBeenCalledWith(f.user, f.first.id, { alwaysOnTop: false });
-  expect(f.checkbox().checked).toBe(false); expect(f.checkbox().disabled).toBe(true);
-  await act(async () => f.pending.resolve({ ...preferences, alwaysOnTop: false }));
-  await waitFor(() => expect(f.checkbox().disabled).toBe(false)); expect(f.checkbox().checked).toBe(false);
+it("updates the controlled control immediately while its mocked IPC acknowledgement is pending", async () => {
+  const f = await fixture(); expect(f.control().value).toBe("normal");
+  fireEvent.change(f.control(), { target: { value: "compact" } });
+  expect(f.workspacePreferences).toHaveBeenCalledWith(f.user, f.first.id, { mode: "compact" });
+  expect(f.control().value).toBe("compact"); expect(f.control().disabled).toBe(true);
+  await act(async () => f.pending.resolve({ ...preferences, mode: "compact" }));
+  await waitFor(() => expect(f.control().disabled).toBe(false)); expect(f.control().value).toBe("compact");
 });
 
-it("rolls back the optimistic checkbox and shows a failed native preference write", async () => {
-  const f = await fixture(); fireEvent.click(f.checkbox()); expect(f.checkbox().checked).toBe(false);
+it("rolls back the optimistic control and shows a failed native preference write", async () => {
+  const f = await fixture(); fireEvent.change(f.control(), { target: { value: "compact" } }); expect(f.control().value).toBe("compact");
   await act(async () => f.pending.reject(new Error("Native preference write failed")));
   await waitFor(() => expect(f.ui.getByRole("alert").textContent).toContain("Native preference write failed"));
-  expect(f.checkbox().checked).toBe(true); expect(f.checkbox().disabled).toBe(false);
+  expect(f.control().value).toBe("normal"); expect(f.control().disabled).toBe(false);
 });
 
-it("does not apply a delayed pin response to a different selected note", async () => {
-  const f = await fixture(); fireEvent.click(f.checkbox()); f.ui.rerender(f.view(f.second.id));
+it("does not apply a delayed display-mode response to a different selected note", async () => {
+  const f = await fixture(); fireEvent.change(f.control(), { target: { value: "compact" } }); f.ui.rerender(f.view(f.second.id));
   await waitFor(() => expect(f.workspacePreferences).toHaveBeenCalledWith(f.user, f.second.id));
-  await waitFor(() => expect(f.checkbox().checked).toBe(true));
-  await act(async () => f.pending.resolve({ ...preferences, alwaysOnTop: false }));
-  expect(f.checkbox().checked).toBe(true); expect(f.checkbox().disabled).toBe(false);
+  await waitFor(() => expect(f.control().value).toBe("normal"));
+  await act(async () => f.pending.resolve({ ...preferences, mode: "compact" }));
+  expect(f.control().value).toBe("normal"); expect(f.control().disabled).toBe(false);
 });
 
-it("does not show an old note's pin failure in a different note", async () => {
-  const f = await fixture(); fireEvent.click(f.checkbox()); f.ui.rerender(f.view(f.second.id));
+it("does not show an old note's display-mode failure in a different note", async () => {
+  const f = await fixture(); fireEvent.change(f.control(), { target: { value: "compact" } }); f.ui.rerender(f.view(f.second.id));
   await waitFor(() => expect(f.workspacePreferences).toHaveBeenCalledWith(f.user, f.second.id));
-  await waitFor(() => expect(f.checkbox().checked).toBe(true));
+  await waitFor(() => expect(f.control().value).toBe("normal"));
   await act(async () => f.pending.reject(new Error("Old note failed")));
-  expect(f.ui.queryByRole("alert")).toBeNull(); expect(f.checkbox().checked).toBe(true);
+  expect(f.ui.queryByRole("alert")).toBeNull(); expect(f.control().value).toBe("normal");
 });

@@ -10,7 +10,7 @@ test.beforeEach(async () => {
   await expect.poll(()=>app.windows().some(w=>w.url().startsWith('file:')&&!w.url().includes('#'))).toBe(true);
   page=app.windows().find(w=>w.url().startsWith('file:')&&!w.url().includes('#'))!;
   await openAdvancedTools(page);
-  await expect(page.getByRole('button',{name:'Add Note',exact:true})).toBeVisible();
+  await expect(page.getByRole('button',{name:'Create New Note',exact:true})).toBeVisible();
   expect(await app.evaluate(({app})=>app.getPath('userData'))).toBe(profile);
 });
 test.afterEach(async()=>{ await app?.close(); });

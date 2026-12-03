@@ -1,4 +1,18 @@
 import { Temporal } from "@js-temporal/polyfill";
+export const PRODUCT_VERSION_LABEL = "1.0";
+export const UNNAMED_NOTE = "Untitled Note";
+export function compareDeadlines(a: { deadline?: string | null }, b: { deadline?: string | null }) {
+  const value = (deadline?: string | null) => { const time = deadline ? Date.parse(deadline) : NaN; return Number.isFinite(time) ? time : Infinity; };
+  const left = value(a.deadline), right = value(b.deadline);
+  return left === right ? 0 : left < right ? -1 : 1;
+}
+// Stable, derived presentation only: never rewrite task/card records to sort.
+export function orderNoteTasks<T extends { deadline?: string | null; status: string }>(tasks: readonly T[]): T[] {
+  return tasks.map((task, index) => ({ task, index })).sort((a, b) =>
+    Number(a.task.status === "completed") - Number(b.task.status === "completed") ||
+    (a.task.status === "completed" && b.task.status === "completed" ? 0 : compareDeadlines(a.task, b.task)) || a.index - b.index,
+  ).map(({ task }) => task);
+}
 let downloadAdapter: ((name: string, text: string, mime: string) => void) | undefined;
 export function setDownloadAdapter(adapter: (name: string, text: string, mime: string) => void) { downloadAdapter = adapter; }
 export const DEFAULT_TIMEZONE = "Asia/Dhaka";

@@ -252,7 +252,7 @@ test("dashboard and mobile layouts have no horizontal overflow", async ({
   page,
 }) => {
   await page.screenshot({
-    path: "artifacts/dashboard-desktop.png",
+    path: test.info().outputPath("dashboard-desktop.png"),
     fullPage: true,
   });
   await page.setViewportSize({ width: 390, height: 844 });
@@ -265,7 +265,7 @@ test("dashboard and mobile layouts have no horizontal overflow", async ({
     ),
   ).toBe(true);
   await page.screenshot({
-    path: "artifacts/dashboard-mobile.png",
+    path: test.info().outputPath("dashboard-mobile.png"),
     fullPage: true,
   });
   await page

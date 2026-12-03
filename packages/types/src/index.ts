@@ -256,6 +256,7 @@ export interface Snapshot {
   lastSyncedAt: string | null;
 }
 export type Command =
+  | { type: "expireTasks"; now?: string }
   | { type: "syllabus"; id: string; text: string; expectedVersion: number }
   | { type: "restoreTask"; id: string }
   | {
@@ -329,6 +330,7 @@ export interface Repository {
   close?(): void;
 }
 export interface DesktopBridge {
+  windowControl(action: "minimize" | "hide"): Promise<void>;
   history(userId: string, workspaceId?: string): Promise<void>;
   onHistoryOpened(fn: (workspaceId: string | null) => void): () => void;
   showTask(userId: string, taskId: string): Promise<string>;

@@ -190,6 +190,7 @@ export function TaskForm({
       }
       wide
     >
+      {!task && workspaceId && <p className="note-task-context">Note: <strong>{snapshot.data.workspaces.find((w) => w.id === workspaceId)?.name}</strong>. Your new task will be added to this note.</p>}
       <form onSubmit={submit} className="task-form">
         <label>
           Task title

@@ -53,7 +53,7 @@ export function shouldRestoreTask(task?: {
   deletedAt: string | null;
   archived: boolean;
 }) {
-  return !!task && task.status === "open" && !task.deletedAt && !task.archived;
+  return !!task && (task.status === "open" || task.status === "completed") && !task.deletedAt && !task.archived;
 }
 
 export class WindowStateStore {

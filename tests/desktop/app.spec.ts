@@ -34,7 +34,7 @@ test.beforeAll(async () => {
 test.afterAll(async () => {
   await app?.close(); /* Isolated test data is retained for diagnosis; never delete user data. */
 });
-test("creates isolated dashboard and independent always-on-top widget", async () => {
+test("creates isolated dashboard and independent normal-layer widget", async () => {
   await expect.poll(() => app.windows().length).toBe(2);
   const windows = await app.evaluate(({ BrowserWindow }) =>
     BrowserWindow.getAllWindows().map((w) => ({
@@ -42,7 +42,7 @@ test("creates isolated dashboard and independent always-on-top widget", async ()
       onTop: w.isAlwaysOnTop(),
     })),
   );
-  expect(windows.some((w) => w.onTop)).toBe(true);
+  expect(windows.some((w) => w.onTop)).toBe(false);
   for (const w of app.windows()) {
     await expect
       .poll(() =>
@@ -270,7 +270,7 @@ test("independent floating notes keep secure IPC, topmost and per-window bounds"
         ids.taskIds[0],
       ),
     )
-    .toBe(true);
+    .toBe(false);
   const expectedBounds = await app.evaluate(({ BrowserWindow }, id) => {
     const window = BrowserWindow.getAllWindows().find((w) =>
       w.webContents.getURL().includes(id),

@@ -31,7 +31,7 @@ export function TaskRow({
     (c) => c.id === task.categoryId,
   );
   async function action(action: "archive" | "unarchive" | "cancel" | "delete") {
-    const run = () => execute({ type: "taskAction", id: task.id, action });
+    const run = () => execute(action === "unarchive" ? { type: "restoreTask", id: task.id } : { type: "taskAction", id: task.id, action });
     if (action === "delete")
       confirm(
         "Delete task?",
@@ -127,7 +127,7 @@ export function TaskRow({
               }
             >
               <Archive size={15} />
-              {task.archived ? "Unarchive" : "Archive"}
+              {task.archived ? "Restore task" : "Archive"}
             </button>
             <button onClick={() => void action("cancel")}>
               <Ban size={15} />

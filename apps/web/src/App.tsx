@@ -26,7 +26,10 @@ import {
   WifiOff,
   X,
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { needsExpiryCompletion } from "@timoza/core";
+import { PRODUCT_VERSION_LABEL, UNNAMED_NOTE } from "@timoza/utils";
+import { NativeWindowControls } from "./NativeWindowControls";
 import { Auth } from "./Auth";
 import { readEmailAction, withoutEmailAction } from "./auth-actions";
 import { Calendar } from "./Calendar";
@@ -115,6 +118,8 @@ export function App() {
   const requestedUser = nativeAuxiliary ? "" : session?.user.id ?? localUser();
   const desktop = useDesktopAccount(requestedUser, authReady, !nativeAuxiliary);
   const userId = (nativeAuxiliary ? desktop.userId : requestedUser) ?? requestedUser;
+  const currentUser = useRef(userId);
+  currentUser.current = userId;
   const repository = useMemo(() => createRepository(userId), [userId]);
   const key = useMemo(() => ["workspace", userId], [userId]);
   const { data: snapshot, error } = useQuery({
@@ -222,14 +227,25 @@ export function App() {
       setSyncing(false);
     }
   }, [engine, online, key]);
-  const createNote = useCallback(async (name = "New Note") => {
+  const createNote = useCallback(async (name = UNNAMED_NOTE) => {
+    name = name.trim() || UNNAMED_NOTE;
     const next = await repository.execute({ type: "workspace", name });
     queryClient.setQueryData(key, next);
     const id = next.data.workspaces.at(-1)!.id;
+    if (currentUser.current !== userId) throw Error("Account changed. The note was saved only to the original account.");
     setHistoryNote(id);
     await window.timoza?.workspaceWindow("open", userId, id);
     return id;
   }, [repository, key, queryClient, userId]);
+  const expiryAttempt = useRef({ signature: "", time: 0 });
+  useEffect(() => {
+    if (!snapshot || !desktop.ready || nativeAuxiliary) return;
+    const due = snapshot.data.tasks.filter((t) => needsExpiryCompletion(t, snapshot.data.task_events, now));
+    const signature = `${userId}:` + due.map((t) => `${t.id}:${t.deadline}:${t.version}`).join(";");
+    if (!due.length || (signature === expiryAttempt.current.signature && now >= expiryAttempt.current.time && now - expiryAttempt.current.time < 30000)) return;
+    expiryAttempt.current = { signature, time: now };
+    void execute({ type: "expireTasks", now: new Date(now).toISOString() }).catch(() => {});
+  }, [snapshot, desktop.ready, now, userId, execute]);
   useEffect(() => {
     if (!desktop.ready || nativeAuxiliary) return;
     const maintain = async () => {
@@ -288,7 +304,11 @@ export function App() {
         e.preventDefault();
         const workspaceId = floatingWorkspace ?? historyNote;
         if (advanced || workspaceId) setEditor({ workspaceId: workspaceId ?? undefined, revealNote: !advanced });
-        else void createNote().then((id) => setEditor({ workspaceId: id, revealNote: true })).catch((e: Error) => ui.notify(e.message));
+        else {
+          ui.notify("Choose a note or select Create New Note first.");
+          if (window.timoza) void window.timoza.history(userId).catch((e: Error) => ui.notify(e.message));
+          else setHistoryOpen(true);
+        }
       }
     };
     window.addEventListener("keydown", handler);
@@ -421,7 +441,7 @@ export function App() {
             <button className="brand" onClick={() => ui.setPage("desk")}>
               <span className="brand-mark">T</span>
               <span>
-                TIMOZA<small>TIME, BEAUTIFULLY SPENT.</small>
+                TIMOZA {PRODUCT_VERSION_LABEL}<small>TIME, BEAUTIFULLY SPENT.</small>
               </span>
             </button>
             <div className="workspace-badge">
@@ -517,6 +537,7 @@ export function App() {
                 </span>
               </div>
               <div className="topbar-actions">
+                <NativeWindowControls />
                 <label className="global-search">
                   <Search size={16} />
                   <input
@@ -572,7 +593,7 @@ export function App() {
               {pages[ui.page]}
               <footer className="app-footer">
                 <span>
-                  TIMOZA <i />
+                  TIMOZA {PRODUCT_VERSION_LABEL} <i />
                   Keep your progress moving.
                 </span>
                 <button onClick={() => ui.setPage("sync")}>

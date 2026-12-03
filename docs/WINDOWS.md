@@ -4,11 +4,13 @@ Download only a verified TIMOZA installer from the owner's release channel. Publ
 
 ## Install and use
 
+The latest local UX update uses normal window stacking. Minimize keeps TIMOZA running; X hides its window. Tray **Show Window** restores it and **Exit TIMOZA** quits deliberately. Pin controls no longer force windows above other applications. See [current task and window behaviour](UX-BEHAVIOUR.md); older acceptance reports describe their original builds.
+
 1. Export a JSON backup of important tasks from the existing application before testing an upgrade.
 2. Open `TIMOZA-Setup-<version>.exe`, choose the per-user installation directory, and finish the wizard. Start Menu integration is included; the desktop shortcut is optional in the interactive wizard.
-3. Launch Timoza Desktop from Start Menu. In Sticky Desk choose Add Note, rename the window and add multiple tasks. Show on Desktop reveals existing windows without duplicates. Pin keeps a window above other applications.
+3. Launch Timoza Desktop from Start Menu. Choose Create New Note, optionally name it, then Add to This Note. Show on Desktop reveals existing windows without duplicates. Notes use normal Windows stacking.
 4. Drag/resize each note, scroll its task list, choose Compact/Normal/Expanded, minimize/close and reopen it from the dashboard. Close preserves tasks. Delete note moves tasks to your chosen destination and archives the workspace.
-5. Closing the dashboard keeps the tray and open notes running. Choose Quit TIMOZA in the tray to fully quit. Startup is opt-in through the existing widget/startup preferences; it is not enabled by installation.
+5. Closing the dashboard keeps the tray and open notes running. Choose Exit TIMOZA in the tray to fully quit. Startup is opt-in through the existing widget/startup preferences; it is not enabled by installation.
 
 The installer keeps the application's identity and data locations. SQLite task data and window preferences are separate from the installation folder. Safe uninstall has `deleteAppDataOnUninstall: false`; never manually delete your application-data folder unless you intend to remove your tasks. Backups retain ownership and merge through validation.
 

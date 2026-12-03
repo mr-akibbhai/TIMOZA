@@ -164,18 +164,7 @@ export function StickyTask({
 }) {
   const { snapshot, settings, now, edit, execute } = useApp();
   const [localChecks, setLocalChecks] = useState<Record<string, boolean>>({});
-  const [pinned, setPinned] = useState(card?.alwaysOnTop ?? false);
   useEffect(() => setLocalChecks({}), [task.version]);
-  useEffect(() => {
-    if (!floating || !window.timoza) { setPinned(card?.alwaysOnTop ?? false); return; }
-    let mounted = true;
-    const refresh = () => void window.timoza!.noteState(snapshot.userId, task.id)
-      .then((state) => { if (mounted) setPinned(state.alwaysOnTop); })
-      .catch(() => {});
-    refresh();
-    const unsubscribe = window.timoza!.onChange(refresh);
-    return () => { mounted = false; unsubscribe(); };
-  }, [floating, snapshot.userId, task.id, card?.alwaysOnTop]);
   const layout = card?.layout ?? defaultNoteLayout;
   const patch = (patch: {
     layout?: Partial<NoteLayout>;
@@ -223,21 +212,6 @@ export function StickyTask({
         >
           {task.title}
         </button>
-        {floating && window.timoza && (
-          <label className="pin-control" title="Keep this note above other windows">
-            <input
-              type="checkbox"
-              checked={pinned}
-              onChange={(e) => {
-                const top = e.target.checked;
-                setPinned(top);
-                void window.timoza!.note("topmost", snapshot.userId, task.id, top)
-                  .catch(() => setPinned(!top));
-              }}
-            />
-            On top
-          </label>
-        )}
         <button
           className="note-icon"
           aria-label={`${visible.minimized ? "Restore" : "Minimize"} note ${task.title}`}

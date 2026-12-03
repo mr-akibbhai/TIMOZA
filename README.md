@@ -1,12 +1,12 @@
-# TIMOZA
+# TIMOZA 1.0
 
 **Keep your time visible. Keep your progress moving.**
 
 A TypeScript productivity workspace for **Timoza Web**, **Timoza Desktop** and **Timoza Mini**. Named sticky notes hold multiple tasks with independent deadlines/countdowns. Web IndexedDB and Desktop SQLite share a durable, conflict-aware Supabase synchronization model.
 
-The **local 1.3.0 candidate** introduces minimal paper notes: several tasks per note, independently editable Syllabus sections and live countdowns. The top-left menu opens **Previous Tasks**; selecting a completed or archived task restores its existing identity and note. Task actions are available from the task title or right-click. Existing management features remain under **More tools**.
+The current local UX update displays **TIMOZA 1.0**, with technical package version **1.3.0** preserved. Paper notes keep Active tasks in deadline order and Done tasks at the bottom. A checkmark completes/reopens one task; × archives it without deleting it. Expired deadlines automatically mark tasks Done. **Add to This Note** and **Create New Note** make task destinations explicit, with optional note names. Existing management features remain under **More tools**.
 
-Stable **1.2.1** and its artifacts remain intact. The 1.3.0 candidate is not committed, pushed, deployed or publicly published. See [paper-note behavior, compatibility and executed validation](docs/PAPER-NOTES-1.3.md). Android is outside this redesign. Public binary publication and production signing remain deferred by the owner; [the 1.2.1 validation report](docs/FINAL-VALIDATION.md) records the previous release only.
+Stable **1.2.1** and all existing **1.3.0** artifacts remain intact. This new UX update is local and uncommitted; no deployment or public release is authorized. See [current behaviour and compatibility](docs/UX-BEHAVIOUR.md). [Earlier paper-note validation](docs/PAPER-NOTES-1.3.md) and [1.2.1 validation](docs/FINAL-VALIDATION.md) describe historical builds. Public binary publication and production signing remain deferred by the owner.
 
 Guides: [features](docs/FEATURES.md), [Windows installation](docs/WINDOWS.md), [Android](docs/ANDROID.md), [accounts](docs/ACCOUNT-GUIDE.md), [updates/recovery](docs/UPDATES.md), [troubleshooting](docs/TROUBLESHOOTING.md) and [privacy](docs/PRIVACY.md).
 
@@ -60,7 +60,7 @@ Local and signed-in workspaces are isolated. Signing in opens that account's clo
 ## What is implemented
 
 - Task creation/editing, categories, labels, priorities, notes, completion/reopening, cancellation, archive and confirmed soft deletion.
-- UTC deadlines with separate IANA timezone, 1-second countdown, due-soon and overdue presentation, and recorded lifecycle events. Deadlines never complete a task automatically.
+- UTC deadlines with separate IANA timezone, wall-clock countdowns and recorded lifecycle events. Expired Active tasks automatically become Done, even when the real-world work was not finished. Explicitly reopening an expired task keeps it Active for that deadline; see the [expiry policy](docs/UX-BEHAVIOUR.md).
 - Month/week/day/agenda calendar, date navigation, date-based creation and confirmed drag/drop rescheduling.
 - Daily/weekly/monthly/custom recurrence, weekday selection, end dates, exceptions, deterministic occurrence IDs, and occurrence/future/series editing.
 - Permanent activity timeline with search/date/activity/category/priority filters and CSV export.

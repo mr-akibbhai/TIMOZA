@@ -1,3 +1,4 @@
+import { PRODUCT_VERSION_LABEL } from "@timoza/utils";
 import { exportBackup, validateBackup } from "@timoza/core";
 import { requestPermission, subscribePush } from "@timoza/notifications";
 import { Button } from "@timoza/ui";
@@ -60,6 +61,8 @@ export function Settings() {
   }
   return (
     <>
+      <p className="product-version">TIMOZA {PRODUCT_VERSION_LABEL}</p>
+      <p className="muted">Tasks become Done when their deadline passes. This does not confirm the work was finished. You can mark a task Active again or change its deadline.</p>
       <Updates />
       <PageHeading
         eyebrow="MAKE YOURSELF AT HOME"

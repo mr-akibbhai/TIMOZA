@@ -1,3 +1,4 @@
+import { compareDeadlines } from "@timoza/utils";
 import { statistics } from "@timoza/core";
 import { Button, Countdown, Empty } from "@timoza/ui";
 import { dateKey, formatDate } from "@timoza/utils";
@@ -26,7 +27,7 @@ export function Dashboard() {
   const stats = statistics(snapshot.data.tasks, settings.timezone, now);
   const upcoming = tasks
     .filter((t) => t.status === "open")
-    .sort((a, b) => Date.parse(a.deadline) - Date.parse(b.deadline));
+    .sort((a, b) => compareDeadlines(a, b));
   const next = upcoming.find((t) => Date.parse(t.deadline) > now);
   const today = tasks.filter(
     (t) =>

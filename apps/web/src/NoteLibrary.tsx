@@ -1,19 +1,20 @@
 import { useState } from "react";
-import { ExternalLink, Plus, StickyNote } from "lucide-react";
+import { ExternalLink, StickyNote } from "lucide-react";
 import { Button, Modal } from "@timoza/ui";
 import { useApp } from "./context";
 import { useUI } from "./state";
 import { NoteWorkspace } from "./NoteWorkspace";
+import { CreateNoteButton } from "./CreateNoteButton";
 
 export function NoteLibrary() {
-  const { snapshot, createNote, execute } = useApp();
+  const { snapshot, execute } = useApp();
   const [opened, setOpened] = useState<string | null>(null), [archived, setArchived] = useState(false);
   const note = snapshot.data.workspaces.find((w) => w.id === opened && !w.layout.closed);
   const fail = (e: unknown) => useUI.getState().notify(e instanceof Error ? e.message : String(e));
   return (
     <section className="note-library" aria-label="Your task notes">
       <div className="section-heading"><div><h2>Your notes</h2><p className="muted">One note. A list of things that matter.</p></div>
-        <Button onClick={() => void createNote().then((id) => { if (!window.timoza) setOpened(id); }).catch(fail)}><Plus size={16} />Add Note</Button>
+        <CreateNoteButton onCreated={(id) => { if (!window.timoza) setOpened(id); }} />
       </div>
       <div className="note-library-grid">
         {snapshot.data.workspaces.filter((w) => archived || !w.layout.closed).map((w) => {

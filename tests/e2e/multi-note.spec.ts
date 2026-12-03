@@ -2,13 +2,17 @@ import { expect, test, type Page } from "@playwright/test";
 import { openAdvancedTools } from "./readiness";
 test.setTimeout(60000);
 const create = async (page: Page, name: string) => {
-  await page.getByRole("button", { name: "Add Note", exact: true }).click();
+  await page.getByRole("button", { name: "Create New Note", exact: true }).click();
+  const creation = page.getByRole("dialog", { name: "Create New Note", exact: true });
+  await creation.getByLabel("Note Name (Optional)", { exact: true }).fill(name);
+  await creation.getByRole("button", { name: "Create Note", exact: true }).click();
+  await expect(creation).toBeHidden();
   await page.getByLabel("Note title", { exact: true }).fill(name);
   await page.getByLabel("Note title", { exact: true }).press("Enter");
   return page.getByRole("dialog", { name: "Task list", exact: true });
 };
 const add = async (page: Page, name: string, description = "A short description.") => {
-  await page.getByRole("button", { name: "Add Task", exact: true }).click();
+  await page.getByRole("button", { name: "Add to This Note", exact: true }).click();
   const editor = page.getByRole("dialog", { name: "Make room for what matters", exact: true });
   await editor.getByLabel("Task title", { exact: true }).fill(name);
   await editor.getByLabel("Syllabus", { exact: true }).fill(description);
@@ -18,7 +22,7 @@ const add = async (page: Page, name: string, description = "A short description.
 };
 const close = (page: Page) => page.getByRole("button", { name: "Close note window", exact: true }).click();
 const navigate = (page: Page, name: string) => page.getByRole("navigation", { name: "Main navigation" }).getByRole("button", { name, exact: true }).click();
-test.beforeEach(async ({ page }) => { await page.goto("/"); await openAdvancedTools(page); await expect(page.getByRole("button", { name: "Add Note", exact: true })).toBeVisible(); });
+test.beforeEach(async ({ page }) => { await page.goto("/"); await openAdvancedTools(page); await expect(page.getByRole("button", { name: "Create New Note", exact: true })).toBeVisible(); });
 
 test("web notes create offline, hold several tasks and persist their separate collections", async ({ page, context }) => {
   const note = await create(page, "Offline study");

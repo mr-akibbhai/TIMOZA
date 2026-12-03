@@ -232,7 +232,7 @@ for (const width of [375, 390, 430, 768, 1024, 1366, 1920])
       ).toBe(true);
     if (width === 390 || width === 1366)
       await page.screenshot({
-        path: `artifacts/sticky-desk-${width}.png`,
+        path: test.info().outputPath(`sticky-desk-${width}.png`),
         fullPage: true,
       });
   });

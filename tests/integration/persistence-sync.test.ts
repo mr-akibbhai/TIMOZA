@@ -51,6 +51,39 @@ class TestCloud implements CloudTransport {
   }
 }
 describe("local repository integration", () => {
+  it("two offline expiry clients replay through sync without duplicate completions or conflicts", async () => {
+    const a = repo(), b = repo(), cloud = new TestCloud();
+    await a.execute({ type: "workspace", name: "Expiry study" });
+    const note = (await a.read()).data.workspaces.at(-1)!.id;
+    await a.execute({ type: "createTask", workspaceId: note, input });
+    const sa = new SyncEngine(a, cloud), sb = new SyncEngine(b, cloud);
+    await sa.sync(); await sb.sync();
+    const id = (await a.read()).data.tasks[0].id;
+    await a.execute({ type: "expireTasks", now: "2027-01-01T00:00:00Z" });
+    await b.execute({ type: "expireTasks", now: "2027-01-02T00:00:00Z" });
+    await sa.sync(); await sb.sync(); await sa.sync();
+    for (const r of [a, b]) {
+      const state = await r.read();
+      expect(state.conflicts).toHaveLength(0); expect(state.operations).toHaveLength(0);
+      expect(state.data.tasks[0]).toMatchObject({ id, status: "completed", deadline: input.deadline });
+      expect(state.data.task_events.filter(e => e.taskId === id && e.kind === "completed")).toHaveLength(1);
+      expect(state.data.task_cards[0].workspaceId).toBe(note);
+    }
+    await b.execute({ type: "restoreTask", id }); await sb.sync(); await sa.sync();
+    const active = await a.read(); expect(active.data.tasks[0].status).toBe("open");
+    await a.execute({ type: "expireTasks", now: "2027-01-03T00:00:00Z" });
+    expect((await a.read()).data.tasks[0].status).toBe("open");
+  });
+  it("concurrent manual completion and expiry serialize to one retained completion event", async () => {
+    for (const expiryFirst of [false, true]) {
+      const r = repo(); await r.execute({ type: "createTask", input }); const id = (await r.read()).data.tasks[0].id;
+      const commands = [{ type: "expireTasks" as const, now: "2027-01-01T00:00:00Z" }, { type: "taskAction" as const, id, action: "complete" as const }];
+      await Promise.all((expiryFirst ? commands : [...commands].reverse()).map(c => r.execute(c)));
+      const state = await r.read(); expect(state.data.tasks).toHaveLength(1);
+      expect(state.data.tasks[0]).toMatchObject({ id, status: "completed", description: input.description, deadline: input.deadline });
+      expect(state.data.task_events.filter(e => e.taskId === id && e.kind === "completed")).toHaveLength(1);
+    }
+  });
   it("persists hidden history per account without erasing history or adding sync operations", async () => {
     const name = v4(), a = repo(name);
     await a.execute({ type: "createTask", input });

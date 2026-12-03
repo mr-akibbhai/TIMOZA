@@ -11,7 +11,11 @@ export async function paperOptions(controller: Page, id: string) {
 }
 export async function makePaperNote(app: ElectronApplication, controller: Page, name: string) {
   const existing = new Set(paperPages(app).map((p) => p.url()));
-  await controller.getByRole("button", { name: "New note", exact: true }).click();
+  await controller.getByRole("button", { name: "Create New Note", exact: true }).click();
+  const dialog = controller.getByRole("dialog", { name: "Create New Note", exact: true });
+  await dialog.getByLabel("Note Name (Optional)", { exact: true }).fill(name);
+  await dialog.getByRole("button", { name: "Create Note", exact: true }).click();
+  await expect(dialog).toBeHidden();
   await expect.poll(() => paperPages(app).filter((p) => !existing.has(p.url())).length).toBe(1);
   const page = paperPages(app).find((p) => !existing.has(p.url()))!, id = page.url().split("#workspace=")[1];
   await paperOptions(controller, id);
@@ -21,7 +25,7 @@ export async function makePaperNote(app: ElectronApplication, controller: Page, 
 }
 export async function addPaperTask(controller: Page, note: Page, title: string, description = "A clear next step", deadline = "2027-12-01T18:00") {
   await note.getByRole("button", { name: "Open Previous Tasks", exact: true }).click();
-  await controller.getByRole("button", { name: "Add task", exact: true }).click();
+  await controller.getByRole("button", { name: "Add to This Note", exact: true }).click();
   const editor = controller.getByRole("dialog", { name: "Make room for what matters", exact: true });
   await editor.getByLabel("Task title", { exact: true }).fill(title); await editor.getByLabel("Syllabus", { exact: true }).fill(description);
   await editor.getByLabel("Deadline", { exact: false }).fill(deadline);

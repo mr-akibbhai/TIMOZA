@@ -18,13 +18,16 @@ async function launch() {
 const snapshot = () => history.evaluate(async () => window.timoza!.read((await window.timoza!.currentAccount())!));
 async function newNote(name: string) {
   const existing = new Set(notes().map((p) => p.url()));
-  await history.getByRole("button", { name: "New note", exact: true }).click();
+  await history.getByRole("button", { name: "Create New Note", exact: true }).click();
+  const dialog = history.getByRole("dialog", { name: "Create New Note", exact: true });
+  await dialog.getByRole("button", { name: "Create Note", exact: true }).click();
+  await expect(dialog).toBeHidden();
   await expect.poll(() => notes().filter((p) => !existing.has(p.url())).length).toBe(1);
   const page = notes().find((p) => !existing.has(p.url()))!;
   const id = page.url().split("#workspace=")[1];
   await page.getByRole("button", { name: "Open Previous Tasks", exact: true }).click();
   if (!await history.getByLabel("Note title", { exact: true }).isVisible())
-    await history.getByText("Note options: New Note", { exact: true }).click();
+    await history.getByText("Note options: Untitled Note", { exact: true }).click();
   await history.getByLabel("Note title", { exact: true }).fill(name);
   await history.getByLabel("Note title", { exact: true }).press("Tab");
   await expect.poll(async () => (await snapshot()).data.workspaces.find((w) => w.id === id)?.name).toBe(name);
@@ -32,7 +35,7 @@ async function newNote(name: string) {
 }
 async function add(note: Page, title: string, syllabus = "Read chapter one\nSolve the exercises", deadline = "2027-12-01T18:00") {
   await note.getByRole("button", { name: "Open Previous Tasks", exact: true }).click();
-  await history.getByRole("button", { name: "Add task", exact: true }).click();
+  await history.getByRole("button", { name: "Add to This Note", exact: true }).click();
   const form = history.getByRole("dialog", { name: "Make room for what matters", exact: true });
   await form.getByLabel("Task title", { exact: true }).fill(title);
   await form.getByLabel("Syllabus", { exact: true }).fill(syllabus);
@@ -60,10 +63,14 @@ test("one paper note appends independent tasks, inline syllabuses and countdowns
   const order = await page.locator(".paper-task").evaluateAll((nodes) => nodes.map((n) => ({ top: n.getBoundingClientRect().top, bottom: n.getBoundingClientRect().bottom })));
   expect(order[1].top).toBeGreaterThanOrEqual(order[0].bottom);
   expect(await one.getByLabel("Countdown for Task 1").innerText()).not.toBe(await two.getByLabel("Countdown for Task 2").innerText());
-  await expect(page.locator(".paper-note > .paper-drag-strip button")).toHaveCount(1);
+  await expect(page.locator(".paper-note > .paper-drag-strip button")).toHaveCount(3);
+  await expect(page.getByRole("button", { name: "Minimize TIMOZA window", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Hide TIMOZA window", exact: true })).toBeVisible();
   await expect(page.getByRole("navigation")).toHaveCount(0);
-  await expect(page.getByRole("button", { name: /dashboard|inbox|expand|done/i })).toHaveCount(0);
-  await page.screenshot({ path: "artifacts/1.3-native-paper.png" });
+  await expect(page.getByRole("button", { name: /dashboard|inbox|expand/i })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^Mark .+ Done$/ })).toHaveCount(2);
+  await expect(page.getByRole("button", { name: /^Archive Task [12]$/ })).toHaveCount(2);
+  await page.screenshot({ path: test.info().outputPath("1.3-native-paper.png") });
 });
 
 test("Done affects one task; History restores the original task/note and prevents duplicate entries/windows", async () => {
@@ -71,7 +78,8 @@ test("Done affects one task; History restores the original task/note and prevent
   const before = await snapshot(), first = before.data.tasks[0];
   await page.getByRole("button", { name: "Task actions: First", exact: true }).click();
   await page.getByRole("menuitem", { name: "Done", exact: true }).click();
-  await expect(page.getByRole("button", { name: "Task actions: First", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Task actions: First", exact: true })).toBeVisible();
+  await expect(page.locator(".paper-task").last()).toHaveClass(/is-done/);
   await expect(page.getByRole("button", { name: "Task actions: Second", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Open Previous Tasks" }).click();
   await history.getByRole("button", { name: "Open task: First", exact: true }).click();
@@ -103,12 +111,13 @@ test("a stale inline syllabus keeps its draft and requires review before replaci
   expect((await snapshot()).data.tasks[0].id).toBe(task.id);
 });
 
-test("all-completed notes disappear; archived history restores the original note and its saved data", async () => {
+test("all-Done notes remain visible; archived history restores the original note and its saved data", async () => {
   const { page, id } = await newNote("Archive"); await add(page, "Keep the identity");
   const before = await snapshot(), task = before.data.tasks[0];
   await page.getByRole("button", { name: "Task actions: Keep the identity" }).click();
   await page.getByRole("menuitem", { name: "Done", exact: true }).click();
-  await expect.poll(() => notes().length).toBe(0);
+  await expect.poll(() => notes().length).toBe(1);
+  await expect(page.locator(".paper-task.is-done")).toHaveCount(1);
   await history.evaluate(async (id) => { const uid = (await window.timoza!.currentAccount())!; await window.timoza!.execute(uid, { type: "archiveWorkspace", id, destinationId: null }); await window.timoza!.history(uid); }, id);
   await history.getByRole("button", { name: "Open task: Keep the identity", exact: true }).click();
   await expect.poll(() => notes().length).toBe(1);

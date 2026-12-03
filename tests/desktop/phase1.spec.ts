@@ -53,14 +53,14 @@ test.beforeEach(async () => {
 });
 test.afterEach(async () => { await app?.close(); }); // Retain isolated fixtures for diagnosis.
 
-test("explicit legacy task windows remain unique, topmost, readable, pinnable and dismissible", async () => {
+test("explicit legacy task windows remain unique, normal-layer, readable and dismissible", async () => {
   const task = await fixture("Phase 1 native task");
   const reveal = () => dashboard.evaluate(({ uid, id }) => window.timoza!.note("open", uid, id), task);
   await reveal();
   const note = await show(task);
   await reveal();
   expect(app.windows().filter((w) => w.url().includes(`#note=${task.id}`))).toHaveLength(1);
-  expect(await dashboard.evaluate(({ uid, id }) => window.timoza!.noteState(uid, id), task)).toEqual({ alwaysOnTop: true });
+  expect(await dashboard.evaluate(({ uid, id }) => window.timoza!.noteState(uid, id), task)).toEqual({ alwaysOnTop: false });
   await expect(note.locator(".paper-countdown")).toHaveAttribute("title", /Deadline:/);
   await expect(note.locator(".paper-countdown")).toHaveAttribute("data-deadline", "2027-12-01T12:00:00Z");
   await expect(note.locator(".paper-countdown")).toBeVisible();
@@ -162,22 +162,23 @@ test("account switches restore only their own windows and reject stale or auxili
   expect(await dashboard.evaluate(async (a) => { try { await window.timoza!.read(a.uid); return false; } catch { return true; } }, a)).toBe(true);
 });
 
-test("dismissed, completed and deleted notes stay closed across restart and preserve completion history", async () => {
+test("dismissed/deleted notes stay closed while Done notes and their history survive restart", async () => {
   const closed = await fixture("Dismissed task"), completed = await fixture("Completed task"), deleted = await fixture("Deleted task");
   await show(closed); const completedNote = await show(completed); await show(deleted);
   await dashboard.evaluate(({ uid, id }) => window.timoza!.note("close", uid, id), closed);
   await completedNote.getByRole("button", { name: "Task actions: Completed task", exact: true }).click();
   await completedNote.getByRole("menuitem", { name: "Done", exact: true }).click();
   await dashboard.evaluate(({ uid, id }) => window.timoza!.execute(uid, { type: "taskAction", id, action: "delete" }), deleted);
-  await expect.poll(() => app.windows().filter((w) => w.url().includes("#note=")).length).toBe(0);
+  await expect.poll(() => app.windows().filter((w) => w.url().includes("#note=")).length).toBe(1);
   await app.close(); await launch();
-  expect(app.windows().some((w) => w.url().includes("#note="))).toBe(false);
+  await expect.poll(() => app.windows().filter((w) => w.url().includes("#note=")).length).toBe(1);
+  expect(app.windows().find((w) => w.url().includes("#note="))!.url()).toContain(completed.id);
   const snapshot = await dashboard.evaluate(({ uid }) => window.timoza!.read(uid), completed);
   expect(snapshot.data.tasks.find((t) => t.id === closed.id)?.status).toBe("open");
   expect(snapshot.data.tasks.find((t) => t.id === completed.id)?.status).toBe("completed");
   expect(snapshot.data.tasks.find((t) => t.id === deleted.id)?.deletedAt).toBeTruthy();
   expect(snapshot.data.task_events.some((h) => h.taskId === completed.id && h.kind === "completed")).toBe(true);
-  // A user can still explicitly inspect a completed task; it will not auto-restore.
+  // A Done task remains available without creating another window.
   const page = await show(completed);
   await expect(page.locator(".paper-task")).toHaveAttribute("data-task-state", "completed");
 });
@@ -190,13 +191,13 @@ test("native notes refresh immediately after simulated wake and clock changes wi
     (window as unknown as { restoreClock: () => void }).restoreClock = () => { Date.now = actual; };
     Date.now = () => Date.parse("2028-01-01T00:00:00Z");
   });
-  await app.evaluate(({ powerMonitor }) => { powerMonitor.emit("resume"); });
-  await expect(note.locator(".paper-task")).toHaveAttribute("data-task-state", "overdue");
-  await expect(note.locator(".paper-countdown")).toBeVisible();
+  await app.evaluate(({ powerMonitor }) => { Date.now = () => Date.parse("2028-01-01T00:00:00Z"); powerMonitor.emit("resume"); });
+  await expect(note.locator(".paper-task")).toHaveAttribute("data-task-state", "completed");
+  await expect(note.locator(".paper-done-label")).toHaveText("Done");
   await note.evaluate(() => { Date.now = () => Date.parse("2027-12-01T11:59:30Z"); window.dispatchEvent(new Event("focus")); });
-  await expect(note.locator(".paper-task")).toHaveAttribute("data-task-state", "due soon");
+  await expect(note.locator(".paper-task")).toHaveAttribute("data-task-state", "completed");
   const s = await dashboard.evaluate(({ uid }) => window.timoza!.read(uid), task);
-  expect(s.data.tasks.find((t) => t.id === task.id)?.status).toBe("open");
+  expect(s.data.tasks.find((t) => t.id === task.id)?.status).toBe("completed");
   expect(s.data.tasks.find((t) => t.id === task.id)?.deadline).toBe("2027-12-01T12:00:00Z");
   await note.evaluate(() => (window as unknown as { restoreClock: () => void }).restoreClock());
 });

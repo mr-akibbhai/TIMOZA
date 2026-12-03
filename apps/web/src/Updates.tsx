@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { DesktopUpdateState } from '@timoza/types';
 import { Button } from '@timoza/ui';
+import { PRODUCT_VERSION_LABEL } from '@timoza/utils';
 export function Updates() {
   const [state, setState] = useState<DesktopUpdateState | null>(null), [busy, setBusy] = useState(false), [error, setError] = useState('');
   useEffect(() => { if (window.timoza) void window.timoza.update('status').then(setState).catch(() => setError('Update service is unavailable.')); }, []);
@@ -10,7 +11,7 @@ export function Updates() {
     try { setState(await window.timoza!.update(action)); } catch (e) { setError(e instanceof Error ? e.message : 'Update failed'); }
     finally { setBusy(false); }
   };
-  return <section className="panel"><h2>Timoza Desktop updates</h2><p>Installed version: {state?.currentVersion ?? 'Loading…'}</p>
+  return <section className="panel"><h2>TIMOZA {PRODUCT_VERSION_LABEL}</h2><p>Timoza Desktop updates · Technical build: {state?.currentVersion ?? 'Loading…'}</p>
     {state?.version && <p>Available stable version: {state.version}</p>}
     <p role="status">{state?.message}</p>{state?.notes && <pre style={{ whiteSpace: 'pre-wrap' }}>{state.notes}</pre>}
     {error && <p role="alert">{error}</p>}

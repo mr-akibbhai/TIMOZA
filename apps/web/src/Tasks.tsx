@@ -1,3 +1,4 @@
+import { compareDeadlines } from "@timoza/utils";
 import { taskState } from "@timoza/core";
 import { priorities } from "@timoza/types";
 import { Button, Countdown, Empty } from "@timoza/ui";
@@ -36,7 +37,7 @@ export function Tasks() {
               ? priorities.indexOf(a.priority) - priorities.indexOf(b.priority)
               : sort === "newest"
                 ? Date.parse(b.createdAt) - Date.parse(a.createdAt)
-                : Date.parse(a.deadline) - Date.parse(b.deadline),
+                : compareDeadlines(a, b),
         ),
     [snapshot, now, status, category, priority, sort, search, archived],
   );
@@ -143,7 +144,7 @@ export function CountdownPage() {
   const { snapshot, now, settings, edit } = useApp();
   const tasks = snapshot.data.tasks
     .filter((t) => t.status === "open" && !t.deletedAt && !t.archived)
-    .sort((a, b) => Date.parse(a.deadline) - Date.parse(b.deadline));
+    .sort((a, b) => compareDeadlines(a, b));
   return (
     <>
       <PageHeading

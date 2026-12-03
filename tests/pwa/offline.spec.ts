@@ -20,9 +20,13 @@ test("built paper-note PWA reloads and creates tasks without the network", async
   await context.setOffline(true);
   await page.reload();
   await expect(page.locator(".paper-desk")).toBeVisible();
+  await page.getByRole("button", { name: "Create New Note", exact: true }).click();
+  const creation = page.getByRole("dialog", { name: "Create New Note", exact: true });
+  await creation.getByRole("button", { name: "Create Note", exact: true }).click();
+  await expect(creation).toBeHidden();
   for (const title of ["Offline first", "Offline second"]) {
     await page.getByRole("button", { name: "Open Previous Tasks", exact: true }).first().click();
-    await page.getByRole("button", { name: "Add task", exact: true }).click();
+    await page.getByRole("button", { name: "Add to This Note", exact: true }).click();
     const editor = page.getByRole("dialog", { name: "Make room for what matters", exact: true });
     await editor.getByLabel("Task title", { exact: true }).fill(title);
     await editor.getByLabel("Syllabus", { exact: true }).fill(`${title}\nSecond line`);

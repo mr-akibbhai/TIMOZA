@@ -22,6 +22,7 @@ import { v4, v5 } from "uuid";
 import { z } from "zod";
 import { validateWorkspaceData } from "./backup";
 import { occurrences, taskState } from "./time";
+import { expiryEventId, needsExpiryCompletion } from "./expiry";
 const namespace = "66c01462-4495-48ac-b27d-0d8bff36873c";
 export const defaultNoteLayout = {
   x: 0,
@@ -153,6 +154,7 @@ function event(
   kind: TaskEvent["kind"],
   detail: string,
   now: string,
+  id = v4(),
 ) {
   const workspaceId = s.data.task_cards.find((c) => c.taskId === task.id)?.workspaceId ?? null;
   const workspace = s.data.workspaces.find((w) => w.id === workspaceId);
@@ -160,7 +162,7 @@ function event(
     s,
     "task_events",
     {
-      id: v4(),
+      id,
       userId: s.userId,
       version: 1,
       createdAt: now,
@@ -463,13 +465,29 @@ function reconcileSchedule(
     now,
   );
 }
+function completeExpiredTask(s: Snapshot, t: Task) {
+  const start = s.operations.length;
+  // Equal input snapshots produce identical expiry payloads on two devices.
+  const effective = new Date(Math.max(Date.parse(t.deadline), Date.parse(t.updatedAt))).toISOString();
+  const task = save(s, "tasks", { ...t, status: "completed", completedAt: effective }, effective) as Task;
+  event(s, task, "completed", "Automatically marked Done because its deadline passed; this does not confirm real-world completion.", effective, expiryEventId(t));
+  reminders(s, task, effective);
+  for (const op of s.operations.slice(start)) op.id = v5(`expiry:${t.id}:${t.deadline}:${op.entity}:${op.recordId}:${op.baseVersion}`, namespace);
+}
 export function applyCommand(original: Snapshot, command: Command): Snapshot {
   const s = normalizeSnapshot(structuredClone(original));
   const now =
-    command.type === "maintain" && command.now
+    (command.type === "maintain" || command.type === "expireTasks") && command.now
       ? z.iso.datetime({ offset: true }).parse(command.now)
       : new Date().toISOString();
   switch (command.type) {
+    case "expireTasks": {
+      for (const t of [...s.data.tasks]) {
+        if (!needsExpiryCompletion(t, s.data.task_events, Date.parse(now))) continue;
+        completeExpiredTask(s, t);
+      }
+      break;
+    }
     case "syllabus": {
       const task = taskById(s, command.id);
       if (task.deletedAt) throw Error("Task is deleted");
@@ -484,7 +502,12 @@ export function applyCommand(original: Snapshot, command: Command): Snapshot {
       const resuming = task.archived || task.status !== "open";
       if (task.deletedAt) throw Error("Deleted tasks remain in retained history and cannot be restored through Previous Tasks");
       const card = s.data.task_cards.find((c) => c.taskId === task.id);
-      const history = [...s.data.task_events].reverse().filter((e) => e.taskId === task.id && e.context?.workspaceId && s.data.workspaces.some((w) => w.id === e.context!.workspaceId));
+      // Pulls may return events by UUID, not insertion time. Prefer the latest
+      // real context, using retained membership to disambiguate timestamp ties.
+      const history = [...s.data.task_events].reverse().filter((e) => e.taskId === task.id && e.context?.workspaceId && s.data.workspaces.some((w) => w.id === e.context!.workspaceId))
+        .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt) ||
+          Number(b.context?.workspaceId === card?.workspaceId) - Number(a.context?.workspaceId === card?.workspaceId) ||
+          Number(b.kind === "archived") - Number(a.kind === "archived"));
       const historic = (resuming && history.find((e) => e.kind === "completed" || e.kind === "archived" || e.kind === "cancelled")) || history[0];
       const currentWorkspace = s.data.workspaces.find((w) => w.id === card?.workspaceId);
       const previousWorkspace = s.data.workspaces.find((w) => w.id === historic?.context?.workspaceId);
@@ -728,6 +751,9 @@ export function applyCommand(original: Snapshot, command: Command): Snapshot {
     case "taskAction": {
       const t = taskById(s, command.id);
       const action = command.action;
+      if ((action === "complete" && t.status === "completed") || (action === "reopen" && t.status === "open") ||
+        (action === "archive" && t.archived) || (action === "unarchive" && !t.archived)) break;
+      if (action === "complete" && needsExpiryCompletion(t, s.data.task_events, Date.parse(now))) { completeExpiredTask(s, t); break; }
       const changes: Partial<Task> =
         action === "complete"
           ? { status: "completed", completedAt: now }
@@ -1044,6 +1070,7 @@ export function validateCommand(raw: unknown): Command {
     "settings",
     "reminder",
     "maintain",
+    "expireTasks",
     "syncAck",
     "syncError",
     "conflict",

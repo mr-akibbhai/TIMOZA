@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Check, ExternalLink, MoreHorizontal, Minus, Pin, PinOff, Plus, StickyNote, X } from "lucide-react";
+import { Check, ExternalLink, MoreHorizontal, Minus, Plus, StickyNote, X } from "lucide-react";
 import { taskState } from "@timoza/core";
 import type { Task, Workspace, WorkspaceWindowPreferences } from "@timoza/types";
 import { Button, Countdown, Modal } from "@timoza/ui";
-import { formatDate } from "@timoza/utils";
+import { formatDate, orderNoteTasks, UNNAMED_NOTE } from "@timoza/utils";
+import { CreateNoteButton } from "./CreateNoteButton";
 import { useApp } from "./context";
 import { useUI } from "./state";
 import "./note-workspace.css";
@@ -51,10 +52,10 @@ function NoteTask({ task, move }: { task: Task; move: () => void }) {
 export function NoteWorkspace({ workspace, native = false, close, onCreated }: {
   workspace: Workspace; native?: boolean; close: () => void; onCreated?: (id: string) => void;
 }) {
-  const { snapshot, settings, execute, edit, createNote, online } = useApp();
+  const { snapshot, settings, execute, edit, online } = useApp();
   const [title, setTitle] = useState(workspace.name), titleRef = useRef<HTMLInputElement>(null);
   const [view, setView] = useState<"active" | "completed" | "all">("active");
-  const [preferences, setPreferences] = useState<WorkspaceWindowPreferences>({ alwaysOnTop: true, mode: workspace.layout.mode, scrollTop: 0 });
+  const [preferences, setPreferences] = useState<WorkspaceWindowPreferences>({ alwaysOnTop: false, mode: workspace.layout.mode, scrollTop: 0 });
   const [moving, setMoving] = useState<Task | null>(null), [removing, setRemoving] = useState(false);
   const [destination, setDestination] = useState("");
   const [busy, setBusy] = useState(false), [error, setError] = useState("");
@@ -65,7 +66,7 @@ export function NoteWorkspace({ workspace, native = false, close, onCreated }: {
     return snapshot.data.tasks.filter((t) => !t.deletedAt && !t.archived && ids.has(t.id));
   }, [assignedCards, snapshot.data.tasks]);
   const active = tasks.filter((t) => t.status === "open").length, completed = tasks.filter((t) => t.status === "completed").length;
-  const visible = useMemo(() => tasks.filter((t) => view === "all" || (view === "completed" ? t.status === "completed" : t.status === "open")), [tasks, view]);
+  const visible = useMemo(() => orderNoteTasks(tasks.filter((t) => view === "all" || (view === "completed" ? t.status === "completed" : t.status === "open"))), [tasks, view]);
   const destinations = useMemo(() => snapshot.data.workspaces.filter((w) => w.id !== workspace.id && !w.layout.closed), [snapshot.data.workspaces, workspace.id]);
   const assigned = assignedCards.length;
 
@@ -91,8 +92,7 @@ export function NoteWorkspace({ workspace, native = false, close, onCreated }: {
     } catch (e) { report(e); }
   }
   async function rename() {
-    const name = title.trim();
-    if (!name) { setTitle(workspace.name); return; }
+    const name = title.trim() || UNNAMED_NOTE;
     if (name !== workspace.name) {
       try { await execute({ type: "workspace", id: workspace.id, name }); }
       catch { setTitle(workspace.name); }
@@ -111,17 +111,11 @@ export function NoteWorkspace({ workspace, native = false, close, onCreated }: {
           <input ref={titleRef} value={title} maxLength={80} aria-label="Note title"
             onChange={(e) => setTitle(e.target.value)} onBlur={() => void rename()}
             onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} />
-          {native && <button className="note-header-icon" aria-label={`${preferences.alwaysOnTop ? "Unpin" : "Pin"} note ${workspace.name}`}
-            aria-pressed={preferences.alwaysOnTop} title="Pin keeps this note always on top"
-            onClick={() => void updatePreferences({ alwaysOnTop: !preferences.alwaysOnTop })}>
-            {preferences.alwaysOnTop ? <Pin size={16} /> : <PinOff size={16} />}
-          </button>}
           <details className="note-options">
             <summary aria-label={`Note options: ${workspace.name}`}><MoreHorizontal size={18} /></summary>
             <div className="note-options-content">
               <button onClick={() => { titleRef.current?.focus(); titleRef.current?.select(); }}>Rename note</button>
-              <button onClick={() => void createNote().then((id) => onCreated?.(id)).catch(report)}>Create new note</button>
-              {native && <label><input type="checkbox" checked={preferences.alwaysOnTop} onChange={(e) => void updatePreferences({ alwaysOnTop: e.target.checked })} />Always on top</label>}
+              <CreateNoteButton onCreated={onCreated} />
               <label>Appearance<select aria-label="Note appearance" value={workspace.color} onChange={(e) => void execute({ type: "workspace", id: workspace.id, color: e.target.value as Workspace["color"] }).catch(() => {})}>
                 {["mint", "violet", "blue", "rose", "amber"].map((c) => <option key={c}>{c}</option>)}
               </select></label>
@@ -137,7 +131,7 @@ export function NoteWorkspace({ workspace, native = false, close, onCreated }: {
         </div>
         <div className="note-workspace-toolbar">
           <span className="note-count" aria-live="polite">{active} active · {completed} completed</span>
-          <Button size="sm" variant="secondary" onClick={() => edit(undefined, undefined, workspace.id)}><Plus size={15} />Add Task</Button>
+          <Button size="sm" variant="secondary" onClick={() => edit(undefined, undefined, workspace.id)}><Plus size={15} />Add to This Note</Button>
         </div>
         <div className="note-list-tabs" role="group" aria-label="Note task filter">
           {(["active", "completed", "all"] as const).map((v) => <button key={v} aria-pressed={view === v} onClick={() => setView(v)}>{v === "active" ? "Active" : v === "completed" ? "Completed" : "All"}</button>)}

@@ -1,5 +1,6 @@
 import { Button, Countdown, cn } from "@timoza/ui";
-import { formatDate } from "@timoza/utils";
+import { formatDate, orderNoteTasks } from "@timoza/utils";
+import { NativeWindowControls } from "./NativeWindowControls";
 import {
   Check,
   ExternalLink,
@@ -7,9 +8,7 @@ import {
   GripHorizontal,
   Maximize2,
   Minimize2,
-  Minus,
   Monitor,
-  Pin,
   Plus,
 } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -19,9 +18,7 @@ export function MiniWidget({ preview = false }: { preview?: boolean }) {
   const { snapshot, now, settings, edit, execute } = useApp();
   const [note, setNote] = useState("");
   const p = settings.widget;
-  const tasks = snapshot.data.tasks
-    .filter((t) => t.status === "open" && !t.archived && !t.deletedAt)
-    .sort((a, b) => Date.parse(a.deadline) - Date.parse(b.deadline));
+  const tasks = orderNoteTasks(snapshot.data.tasks.filter((t) => t.status === "open" && !t.archived && !t.deletedAt));
   async function toggle() {
     const widget = { ...p, expanded: !p.expanded };
     await execute({ type: "settings", patch: { widget } });
@@ -50,13 +47,7 @@ export function MiniWidget({ preview = false }: { preview?: boolean }) {
           >
             {p.expanded ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
           </button>
-          <button
-            aria-label="Hide widget"
-            onClick={() => void window.timoza?.widget("hide")}
-            disabled={preview}
-          >
-            <Minus size={16} />
-          </button>
+          {!preview && <NativeWindowControls />}
         </div>
       </div>
       <div className="widget-body">
@@ -215,7 +206,7 @@ export function WidgetPage() {
           <p className="muted">
             {window.timoza
               ? "Changes apply to your floating window immediately."
-              : "Install the Windows desktop app for an always-on-top window and system tray controls."}
+              : "Install the Windows desktop app for independent windows and system tray controls."}
           </p>
           <label className="setting-row">
             Expanded by default
@@ -223,14 +214,6 @@ export function WidgetPage() {
               type="checkbox"
               checked={p.expanded}
               onChange={(e) => void update({ expanded: e.target.checked })}
-            />
-          </label>
-          <label className="setting-row">
-            Always on top
-            <input
-              type="checkbox"
-              checked={p.alwaysOnTop}
-              onChange={(e) => void update({ alwaysOnTop: e.target.checked })}
             />
           </label>
           <label className="setting-row">
@@ -254,7 +237,7 @@ export function WidgetPage() {
             />
           </label>
           <div className="info-banner">
-            <Pin size={20} />
+            <Monitor size={20} />
             <p>
               Drag the top bar to reposition. Your position and preferences are
               remembered. Closing the dashboard keeps Mini running in the tray.

@@ -1,4 +1,16 @@
-# TIMOZA 1.3.0 local candidate — 1 December 2026
+# TIMOZA 1.0 UX update — local work, 4 December 2026
+
+Technical package version remains 1.3.0. Existing 1.2.1 and 1.3.0 release artifacts are preserved. These changes are not committed, deployed or published.
+
+- Normal Windows stacking, visible minimize/hide controls, tray Show Window and intentional Exit TIMOZA.
+- Stable Active deadline ordering, reversible Done tasks at the bottom, and a separate per-task archive cross.
+- Persistent automatic deadline completion with deterministic replay identities; explicitly reopened expired tasks remain Active for that deadline.
+- Clear Add to This Note and Create New Note flows, optional names, and the existing identity-preserving archive restoration.
+- Product label TIMOZA 1.0, with internal version/update compatibility preserved and no database migration.
+
+See [behaviour, expiry semantics and validation boundaries](docs/UX-BEHAVIOUR.md).
+
+## Historical TIMOZA 1.3.0 local candidate — 1 December 2026
 
 Keep your time visible. Keep your progress moving.
 

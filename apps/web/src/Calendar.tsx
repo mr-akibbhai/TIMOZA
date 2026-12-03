@@ -1,3 +1,4 @@
+import { compareDeadlines } from "@timoza/utils";
 import { Temporal } from "@js-temporal/polyfill";
 import { taskState } from "@timoza/core";
 import { Button, cn, Empty } from "@timoza/ui";
@@ -123,7 +124,7 @@ export function Calendar() {
                 (t) =>
                   dateKey(t.deadline, settings.timezone) >= cursor.toString(),
               )
-              .sort((a, b) => Date.parse(a.deadline) - Date.parse(b.deadline))
+              .sort((a, b) => compareDeadlines(a, b))
               .map((t) => (
                 <TaskRow task={t} key={t.id} />
               ))}
@@ -164,7 +165,7 @@ export function Calendar() {
                 const dayTasks = tasks
                   .filter((t) => dateKey(t.deadline, settings.timezone) === key)
                   .sort(
-                    (a, b) => Date.parse(a.deadline) - Date.parse(b.deadline),
+                    (a, b) => compareDeadlines(a, b),
                   );
                 return (
                   <div

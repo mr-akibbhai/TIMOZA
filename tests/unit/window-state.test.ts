@@ -79,11 +79,12 @@ describe("device-local preferences", () => {
     writeFileSync(file, "broken json");
     expect(new WindowStateStore(file).notes).toEqual({});
   });
-  it("never restores missing, deleted, archived, completed or cancelled tasks", () => {
+  it("restores Active and Done tasks but never missing, deleted, archived or cancelled tasks", () => {
     const task = { status: "open", deletedAt: null, archived: false };
     expect(shouldRestoreTask(task)).toBe(true);
+    expect(shouldRestoreTask({ ...task, status: "completed" })).toBe(true);
     for (const t of [undefined, { ...task, deletedAt: "2026-11-28T00:00:00Z" },
-      { ...task, archived: true }, { ...task, status: "completed" }, { ...task, status: "cancelled" }])
+      { ...task, archived: true }, { ...task, status: "cancelled" }])
       expect(shouldRestoreTask(t)).toBe(false);
   });
 });
