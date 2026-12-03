@@ -1,22 +1,47 @@
-# Timoza Desktop installation
+# Install the TIMOZA Windows Desktop Application
 
-Download only a verified TIMOZA installer from the owner's release channel. Public binary publication is currently deferred; locally built candidates are unsigned Windows executables. SHA-256 sidecars and `SHA256SUMS.txt` identify the tested files. A checksum proves integrity against that checksum, not publisher identity; production updater authenticity also requires the pinned release signature described in [Updates](UPDATES.md).
+TIMOZA runs as a Windows desktop application with its own windows and Windows system tray. **The Windows Setup `.exe` is the recommended, primary download for normal laptop use.**
 
-## Install and use
+**Download availability:** No stable GitHub Release is published yet. The desktop installer will become available after the first GitHub Release is published. Existing 1.3.0 EXEs are local candidates, not public release downloads.
+
+| Planned 1.3.0 asset | Installation option |
+| --- | --- |
+| **`TIMOZA-Setup-1.3.0.exe`** | **Primary:** install the Windows desktop application |
+| `TIMOZA-Portable-1.3.0.exe` | Secondary, optional: run without a normal installation |
+
+## Download and install — primary option
+
+Once a verified stable release is published:
+
+1. If upgrading an existing installation, export a JSON backup of important tasks first.
+2. Open [TIMOZA GitHub Releases](https://github.com/mr-akibbhai/TIMOZA/releases) and choose the latest stable release. Under **Assets**, download the Windows **Setup `.exe`**. Use the actual version and asset name listed there; the planned 1.3.0 filename is **`TIMOZA-Setup-1.3.0.exe`**.
+3. Run the downloaded Setup file. Choose the per-user installation directory and finish the wizard. Start Menu integration is included; the Desktop shortcut is optional in the wizard.
+4. Open **TIMOZA** from the Windows **Start Menu**, or its **Desktop shortcut** if created. No source-code setup or browser installation is needed to launch the desktop application.
+5. TIMOZA runs in its own Windows application windows and keeps its system tray available. **Show Window** restores it; **Exit TIMOZA** deliberately quits.
+
+GitHub's **Source code (zip)** is for developers and is not the Windows installer. The Web App is a separate platform option, not the primary desktop installation path.
+
+## Use the desktop application
 
 The latest local UX update uses normal window stacking. Minimize keeps TIMOZA running; X hides its window. Tray **Show Window** restores it and **Exit TIMOZA** quits deliberately. Pin controls no longer force windows above other applications. See [current task and window behaviour](UX-BEHAVIOUR.md); older acceptance reports describe their original builds.
 
-1. Export a JSON backup of important tasks from the existing application before testing an upgrade.
-2. Open `TIMOZA-Setup-<version>.exe`, choose the per-user installation directory, and finish the wizard. Start Menu integration is included; the desktop shortcut is optional in the interactive wizard.
-3. Launch Timoza Desktop from Start Menu. Choose Create New Note, optionally name it, then Add to This Note. Show on Desktop reveals existing windows without duplicates. Notes use normal Windows stacking.
-4. Drag/resize each note, scroll its task list, choose Compact/Normal/Expanded, minimize/close and reopen it from the dashboard. Close preserves tasks. Delete note moves tasks to your chosen destination and archives the workspace.
-5. Closing the dashboard keeps the tray and open notes running. Choose Exit TIMOZA in the tray to fully quit. Startup is opt-in through the existing widget/startup preferences; it is not enabled by installation.
+- Choose **Create New Note**, optionally name it, then **Add to This Note**. **Show on Desktop** reveals existing windows without duplicates.
+- Drag/resize each note, scroll its task list, choose Compact/Normal/Expanded, minimize/close and reopen it from the dashboard. Close preserves tasks. Delete note moves tasks to your chosen destination and archives the workspace.
+- Closing the dashboard keeps the tray and open notes running. Startup is opt-in through the existing widget/startup preferences; it is not enabled by installation.
 
 The installer keeps the application's identity and data locations. SQLite task data and window preferences are separate from the installation folder. Safe uninstall has `deleteAppDataOnUninstall: false`; never manually delete your application-data folder unless you intend to remove your tasks. Backups retain ownership and merge through validation.
 
-## Portable candidate
+## Portable EXE — optional secondary choice
 
-`pnpm dist:portable` builds a self-extracting portable executable without Start Menu/desktop shortcut installation. Its application data still uses the existing per-user application-data directory; it is not an isolated database on a USB stick. Do not run installed and portable copies against the same data simultaneously. Startup integration is intended for installed Desktop, not a portable file that may move. Automated tests use explicit isolated test profiles, never the existing user's SQLite files.
+If you do not want a normal installation, choose the Portable EXE from the same verified stable GitHub Release once available. The planned 1.3.0 filename is `TIMOZA-Portable-1.3.0.exe`; always use the actual asset name/version shown in that release. Portable does not create the installed application's Start Menu/Desktop shortcuts. Prefer Setup for normal laptop use.
+
+Its application data still uses the existing per-user application-data directory; it is not an isolated database on a USB stick. Do not run installed and portable copies against the same data simultaneously. Startup integration is intended for installed Desktop, not a portable file that may move.
+
+## Candidate integrity and developer builds
+
+Public binary publication is currently deferred; locally built candidates are unsigned Windows executables. SHA-256 sidecars and `SHA256SUMS.txt` identify the tested files. A checksum proves integrity against that checksum, not publisher identity; production updater authenticity also requires the pinned release signature described in [Updates](UPDATES.md).
+
+For developers, `pnpm dist:win` builds the Setup candidate and `pnpm dist:portable` builds a self-extracting Portable candidate. Build commands are not the end-user installation process. Automated tests use explicit isolated test profiles, never the existing user's SQLite files.
 
 ## Acceptance and recovery
 

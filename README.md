@@ -2,17 +2,40 @@
 
 **Keep your time visible. Keep your progress moving.**
 
+## Windows Desktop Application — recommended installation
+
+TIMOZA is available as a **Windows Desktop Application**, with its own windows and Windows system tray functionality. The Windows Setup installer is the primary installation option.
+
+**Download availability:** No stable GitHub Release is published yet. The desktop installer will become available after the first GitHub Release is published. The current 1.3.0 EXEs are local candidates, not published downloads.
+
+| Planned 1.3.0 asset | Use |
+| --- | --- |
+| **`TIMOZA-Setup-1.3.0.exe`** | **Primary:** normal Windows desktop installation |
+| `TIMOZA-Portable-1.3.0.exe` | Optional: use without a normal installation |
+
+When the first stable release is published:
+
+1. Open [TIMOZA GitHub Releases](https://github.com/mr-akibbhai/TIMOZA/releases) and choose the latest stable release.
+2. Under **Assets**, download the Windows **Setup `.exe`**. Use the actual version and asset name listed in that release; the planned 1.3.0 installer is **`TIMOZA-Setup-1.3.0.exe`**.
+3. Run the downloaded Setup file and follow the installation wizard.
+4. Open **TIMOZA** from the Windows **Start Menu**, or its **Desktop shortcut** if created.
+5. Use TIMOZA as a Windows desktop app. Its windows support normal minimize/hide behaviour, and the system tray provides **Show Window** and **Exit TIMOZA**.
+
+The **Portable** EXE is a secondary choice for users who do not want a normal installation. The Web App is a separate option; GitHub's **Source code (zip)** is for development and does not install the desktop application. See the [Windows installation guide](docs/WINDOWS.md) for details.
+
+## About this repository
+
 A TypeScript productivity workspace for **Timoza Web**, **Timoza Desktop** and **Timoza Mini**. Named sticky notes hold multiple tasks with independent deadlines/countdowns. Web IndexedDB and Desktop SQLite share a durable, conflict-aware Supabase synchronization model.
 
 The current local UX update displays **TIMOZA 1.0**, with technical package version **1.3.0** preserved. Paper notes keep Active tasks in deadline order and Done tasks at the bottom. A checkmark completes/reopens one task; × archives it without deleting it. Expired deadlines automatically mark tasks Done. **Add to This Note** and **Create New Note** make task destinations explicit, with optional note names. Existing management features remain under **More tools**.
 
-Stable **1.2.1** and all existing **1.3.0** artifacts remain intact. This new UX update is local and uncommitted; no deployment or public release is authorized. See [current behaviour and compatibility](docs/UX-BEHAVIOUR.md). [Earlier paper-note validation](docs/PAPER-NOTES-1.3.md) and [1.2.1 validation](docs/FINAL-VALIDATION.md) describe historical builds. Public binary publication and production signing remain deferred by the owner.
+Stable local **1.2.1** and all existing **1.3.0** artifacts remain intact; they are not published GitHub Release downloads. See [current behaviour and compatibility](docs/UX-BEHAVIOUR.md). [Earlier paper-note validation](docs/PAPER-NOTES-1.3.md) and [1.2.1 validation](docs/FINAL-VALIDATION.md) describe historical builds. Public binary publication and production signing remain deferred by the owner.
 
 Guides: [features](docs/FEATURES.md), [Windows installation](docs/WINDOWS.md), [Android](docs/ANDROID.md), [accounts](docs/ACCOUNT-GUIDE.md), [updates/recovery](docs/UPDATES.md), [troubleshooting](docs/TROUBLESHOOTING.md) and [privacy](docs/PRIVACY.md).
 
 See [sticky desk controls and persistence](docs/STICKY-DESK.md) and [current delivery status](docs/VALIDATION.md).
 
-## Run locally
+## Developer setup — run from source
 
 Use Node.js 24 LTS and pnpm 11.25.0. From this repository in PowerShell:
 
