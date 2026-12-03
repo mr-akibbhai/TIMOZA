@@ -59,6 +59,8 @@ test("deadline edits, Done/reopen and archive/restore retain order, syllabus and
   await page.getByLabel("Previous task status").selectOption("archived"); await page.getByRole("button", { name: "Open task: Earlier", exact: true }).click();
   await expect(titles).toHaveText(["Later", "Earlier"]); await expect(page.getByTestId(firstId!)).toBeVisible();
   await note.getByRole("button", { name: "Mark Later Done", exact: true }).click();
+  // The Done control updates after the IndexedDB write completes.
+  await expect(note.getByRole("button", { name: "Mark Later Active", exact: true })).toBeVisible();
   // Offline edits are above; the dev server has no offline navigation cache.
   // Production PWA offline reload is covered by the dedicated PWA suite.
   await context.setOffline(false); await page.reload(); await expect(titles).toHaveText(["Earlier", "Later"]); await expect(note.locator(".paper-task").last()).toHaveClass(/is-done/);
