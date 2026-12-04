@@ -14,7 +14,7 @@ import {
   Upload,
   UserRound,
 } from "lucide-react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { cloud } from "./cloud";
 import { PageHeading } from "./components";
 import { useApp } from "./context";
@@ -35,6 +35,19 @@ export function Settings() {
   const [password, setPassword] = useState("");
   const [zone, setZone] = useState(settings.timezone);
   const input = useRef<HTMLInputElement>(null);
+  const [startup, setStartup] = useState<boolean | null>(null);
+  const [savingStartup, setSavingStartup] = useState(false);
+  useEffect(() => {
+    const bridge = window.timoza;
+    if (!bridge) return;
+    let active = true;
+    const refresh = () => void bridge.startupPreference()
+      .then(enabled => { if (active) setStartup(enabled); })
+      .catch(() => { if (active) notify("Windows startup settings could not be read."); });
+    refresh();
+    const unsubscribe = bridge.onChange(refresh);
+    return () => { active = false; unsubscribe(); };
+  }, [notify]);
   const patch = (p: Parameters<typeof execute>[0] & { type: "settings" }) =>
     void execute(p).catch((e) => notify(String(e)));
   async function restore(file?: File) {
@@ -167,6 +180,16 @@ export function Settings() {
               </button>
             ))}
           </div>
+          {startup !== null && <label className="setting-row">
+            Open Sticky Note when Windows starts
+            <input type="checkbox" checked={startup} disabled={savingStartup} onChange={async event => {
+              const enabled = event.target.checked;
+              setSavingStartup(true);
+              try { setStartup(await window.timoza!.startupPreference(enabled)); }
+              catch { notify("Windows startup settings could not be saved."); }
+              finally { setSavingStartup(false); }
+            }} />
+          </label>}
           <label className="setting-row">
             Accent color
             <select

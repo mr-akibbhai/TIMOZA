@@ -36,8 +36,7 @@ contextBridge.exposeInMainWorld(
     execute: (userId: string, command: unknown) =>
       ipcRenderer.invoke("data:execute", userId, command),
     widget: (action: string) => ipcRenderer.invoke("widget:action", action),
-    preferences: (patch: unknown) =>
-      ipcRenderer.invoke("widget:preferences", patch),
+    startupPreference: (enabled?: boolean) => ipcRenderer.invoke("startup:preference", enabled),
     note: (
       action: string,
       userId: string,

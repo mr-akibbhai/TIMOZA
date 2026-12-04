@@ -27,7 +27,9 @@ The latest local UX update uses normal window stacking. Minimize keeps TIMOZA ru
 
 - Choose **Create New Note**, optionally name it, then **Add to This Note**. **Show on Desktop** reveals existing windows without duplicates.
 - Drag/resize each note, scroll its task list, choose Compact/Normal/Expanded, minimize/close and reopen it from the dashboard. Close preserves tasks. Delete note moves tasks to your chosen destination and archives the workspace.
-- Closing the dashboard keeps the tray and open notes running. Startup is opt-in through the existing widget/startup preferences; it is not enabled by installation.
+- The installed app opens a Sticky Note when you sign in to Windows. This starts the account in the background and restores existing note windows. If your workspace has no available notes, TIMOZA opens an empty one.
+- In **Settings** or the tray menu, use **Open Sticky Note when Windows starts** to turn startup on or off for this Windows profile. A saved opt-out survives updates. The Portable edition leaves the Windows startup entry alone.
+- The note’s **Hide TIMOZA window** button keeps it in the tray. Use **Show Sticky Note** to bring it back or **Show Window** to open the main interface.
 
 The installer keeps the application's identity and data locations. SQLite task data and window preferences are separate from the installation folder. Safe uninstall has `deleteAppDataOnUninstall: false`; never manually delete your application-data folder unless you intend to remove your tasks. Backups retain ownership and merge through validation.
 

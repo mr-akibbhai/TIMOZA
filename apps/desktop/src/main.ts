@@ -15,13 +15,14 @@ import {
 } from "electron";
 import { spawn } from 'node:child_process';
 import { UpdateManager } from './updates';
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
+import { atomicReplace } from "./atomic-file";
 import { join } from "node:path";
 import { z } from "zod";
 import { SqliteStore } from "./sqlite";
 import { validateCommand, needsExpiryCompletion } from "@timoza/core";
 import { trayWindowActions } from "./tray-actions";
-import { PRODUCT_VERSION_LABEL } from "@timoza/utils";
+import { PRODUCT_VERSION_LABEL, UNNAMED_NOTE } from "@timoza/utils";
 import { fitBounds, shouldRestoreTask, WindowStateStore, workspacePreferenceSchema, type Bounds } from "./window-state";
 import { assertWorkspaceCommand } from "./workspace-policy";
 let dashboard: BrowserWindow | null = null,
@@ -33,7 +34,7 @@ let prefs: Settings["widget"] = {
   expanded: false,
   alwaysOnTop: false,
   opacity: 1,
-  startup: false,
+  startup: true,
 };
 const file = () => join(__dirname, "renderer", "index.html");
 const noteWindows = new Map<
@@ -224,17 +225,38 @@ function openNote(userId: string, taskId: string) {
   void window.loadFile(file(), { hash: `note=${taskId}` });
 }
 const testMode = process.env.TIMOZA_TEST === "1";
-function setStartup(enabled: boolean) {
-  if (testMode) return;
-  app.setLoginItemSettings({
-    openAtLogin: enabled,
-    path: process.execPath,
-    args: app.isPackaged ? ["--hidden"] : [app.getAppPath(), "--hidden"],
-  });
+const startupArg = "--startup-sticky";
+const startupSupported = process.platform === "win32" &&
+  (testMode || (app.isPackaged && !process.env.PORTABLE_EXECUTABLE_FILE));
+const loginItem = { name: "com.timoza.app", path: process.execPath, args: [startupArg] };
+let initialLaunch = process.argv.includes(startupArg) ? "sticky" :
+  process.argv.includes("--hidden") ? "hidden" : "dashboard";
+let desktopReady = false;
+let pendingSticky = false;
+const prefsFile = () => join(app.getPath("userData"), "widget.json");
+
+function setStartup(enabled: boolean, explicit = false) {
+  if (!startupSupported || testMode) return;
+  const current = app.getLoginItemSettings(loginItem);
+  if (!explicit && enabled && current.openAtLogin) return;
+  const previous = current.launchItems.find(item => item.scope === "user" && item.name === loginItem.name);
+  // Refresh a legacy command while preserving its Windows Startup Apps setting.
+  app.setLoginItemSettings({ ...loginItem, openAtLogin: enabled, enabled: explicit || previous?.enabled !== false });
+  if (app.getLoginItemSettings(loginItem).openAtLogin !== enabled)
+    throw Error("Windows could not update the TIMOZA startup entry.");
 }
+
+function startupEnabled() {
+  return prefs.startup && (testMode || app.getLoginItemSettings(loginItem).launchItems.some(
+    item => item.scope === "user" && item.name === loginItem.name && item.enabled,
+  ));
+}
+
 if (testMode && process.env.TIMOZA_TEST_DATA)
   app.setPath("userData", process.env.TIMOZA_TEST_DATA);
-if (!testMode && !app.requestSingleInstanceLock()) app.quit();
+const ownsInstance = (testMode && process.env.TIMOZA_TEST_SINGLE_INSTANCE !== "1") ||
+  app.requestSingleInstanceLock();
+if (!ownsInstance) app.quit();
 function secureWindow(options: Electron.BrowserWindowConstructorOptions, role: "dashboard" | "note" | "workspace" = "dashboard", show = true) {
   const liveClock = role !== "dashboard";
   const w = new BrowserWindow({
@@ -291,11 +313,67 @@ function showHistory(workspaceId: string | null = null) {
   dashboard!.focus();
   dashboard!.webContents.send("history:opened", workspaceId);
 }
-function persistPrefs() {
-  writeFileSync(
-    join(app.getPath("userData"), "widget.json"),
-    JSON.stringify(prefs),
-  );
+function updateStartup(enabled: boolean) {
+  const previous = prefs;
+  setStartup(enabled, true);
+  try {
+    prefs = { ...prefs, startup: enabled };
+    atomicReplace(prefsFile(), Buffer.from(JSON.stringify(prefs)));
+  } catch (error) {
+    prefs = previous;
+    setStartup(previous.startup, true);
+    throw error;
+  }
+  refreshTray();
+  notifyChange();
+}
+
+function showStickyNote() {
+  if (!activeUser) {
+    pendingSticky = true;
+    return;
+  }
+  pendingSticky = false;
+  const windows = [...workspaceWindows.values(), ...noteWindows.values()]
+    .filter(note => note.userId === activeUser && !note.window.isDestroyed());
+  const existing = windows.find(note => note.window.isVisible() && !note.window.isMinimized()) ?? windows[0];
+  if (existing) {
+    const { window } = existing;
+    const reveal = () => {
+      if (window.isDestroyed()) return;
+      if (window.isMinimized()) window.restore();
+      window.show();
+      window.focus();
+    };
+    if (!window.isVisible() && window.webContents.isLoading()) window.once("ready-to-show", reveal);
+    else reveal();
+    return;
+  }
+
+  const uid = activeUser;
+  const snapshot = store.read(uid);
+  const available = snapshot.data.workspaces.filter(note => !note.layout.closed).reverse();
+  const note = available.find(note => !!windowState.workspaces[uid + ":" + note.id]) ?? available[0];
+  const id = note?.id ?? store.execute(uid, { type: "workspace", name: UNNAMED_NOTE }).data.workspaces.at(-1)!.id;
+  openWorkspace(uid, id);
+  if (!note) notifyChange();
+}
+
+function refreshTray() {
+  const [show, exit] = trayWindowActions(showApplication, () => { quitting = true; app.quit(); });
+  tray?.setContextMenu(Menu.buildFromTemplate([
+    { label: "Show Sticky Note", click: showStickyNote },
+    show,
+    { type: "separator" },
+    ...(startupSupported ? [{
+      label: "Open Sticky Note when Windows starts", type: "checkbox" as const, checked: startupEnabled(),
+      click: (item: Electron.MenuItem) => {
+        try { updateStartup(item.checked); }
+        catch { refreshTray(); dialog.showErrorBox("TIMOZA startup", "Windows could not save this startup preference."); }
+      },
+    }] : []),
+    exit,
+  ]));
 }
 function showApplication() {
   for (const note of [...workspaceWindows.values(), ...noteWindows.values()]) {
@@ -346,6 +424,7 @@ function activateAccount(uid: string | null) {
   }
   saveWindowState();
   if (workspaceWindows.size && dashboard) dashboard.hide();
+  if (pendingSticky) showStickyNote();
 }
 function fitAllWindows() {
   for (const w of [...[...noteWindows.values()].map((n) => n.window), ...[...workspaceWindows.values()].map((n) => n.window)]) {
@@ -436,6 +515,7 @@ function runMaintenance() {
   }
 }
 app.whenReady().then(async () => {
+  if (!ownsInstance) return;
   app.setAboutPanelOptions({ applicationName: "TIMOZA", applicationVersion: PRODUCT_VERSION_LABEL, version: app.getVersion() });
   ipcMain.handle("window:control", (event, rawAction) => {
     trusted(event);
@@ -479,7 +559,7 @@ app.whenReady().then(async () => {
     join(app.getPath("userData"), "native-windows.json"),
     join(app.getPath("userData"), "note-windows.json"),
   );
-  const pf = join(app.getPath("userData"), "widget.json");
+  const pf = prefsFile();
   if (existsSync(pf)) {
     try {
       prefs = settingsSchema.shape.widget.parse(
@@ -487,6 +567,12 @@ app.whenReady().then(async () => {
       );
     } catch {}
   }
+  if (initialLaunch === "sticky" && !prefs.startup) {
+    app.quit();
+    return;
+  }
+  try { setStartup(prefs.startup); }
+  catch { console.error("TIMOZA could not register Windows login startup."); }
   session.defaultSession.setPermissionRequestHandler(
     (_wc, permission, callback) => callback(permission === "notifications"),
   );
@@ -641,12 +727,12 @@ app.whenReady().then(async () => {
     if (action !== "dashboard") throw Error("This desktop widget action is no longer available");
     showApplication();
   });
-  ipcMain.handle("widget:preferences", (event, patch) => {
+  ipcMain.handle("startup:preference", (event, enabled) => {
     trusted(event);
-    const priorStartup = prefs.startup;
-    prefs = settingsSchema.shape.widget.parse(patch);
-    persistPrefs();
-    if (priorStartup !== prefs.startup) setStartup(prefs.startup);
+    if (event.sender !== dashboard?.webContents) throw Error("Dashboard startup preference required");
+    if (!startupSupported) return null;
+    if (enabled !== undefined) updateStartup(z.boolean().parse(enabled));
+    return startupEnabled();
   });
   tray = new Tray(
     nativeImage
@@ -654,38 +740,12 @@ app.whenReady().then(async () => {
       .resize({ width: 20, height: 20 }),
   );
   tray.setToolTip("TIMOZA · Keep your time visible");
-  tray.setContextMenu(
-    Menu.buildFromTemplate([
-      trayWindowActions(showApplication, () => { quitting = true; app.quit(); })[0],
-      { type: "separator" },
-      {
-        label: "Launch at startup",
-        type: "checkbox",
-        checked: prefs.startup,
-        click: (item) => {
-          prefs.startup = item.checked;
-          persistPrefs();
-          setStartup(item.checked);
-          if (activeUser) {
-            store.execute(activeUser, {
-              type: "settings",
-              patch: {
-                widget: {
-                  ...store.read(activeUser).data.user_settings[0].widget,
-                  startup: item.checked,
-                },
-              },
-            });
-            notifyChange();
-          }
-        },
-      },
-      trayWindowActions(showApplication, () => { quitting = true; app.quit(); })[1],
-    ]),
-  );
+  refreshTray();
   tray.on("double-click", showApplication);
-  // Even a startup-hidden launch needs the dashboard to initialize Auth first.
-  showDashboard(!process.argv.includes("--hidden"));
+  // Initialize the account and SQLite session in the hidden renderer before showing a note.
+  desktopReady = true;
+  pendingSticky = initialLaunch === "sticky";
+  showDashboard(initialLaunch === "dashboard");
   setInterval(runMaintenance, 15000).unref();
   powerMonitor.on("resume", () => { notifyClock(); fitAllWindows(); runMaintenance(); });
   screen.on("display-added", fitAllWindows);
@@ -693,7 +753,16 @@ app.whenReady().then(async () => {
   screen.on("display-metrics-changed", fitAllWindows);
   runMaintenance();
 });
-app.on("second-instance", () => showDashboard());
+app.on("second-instance", (_event, argv) => {
+  const sticky = argv.includes(startupArg);
+  if (!desktopReady) {
+    initialLaunch = sticky ? "sticky" : "dashboard";
+    return;
+  }
+  if (sticky) {
+    if (prefs.startup) showStickyNote();
+  } else showDashboard();
+});
 app.on("activate", () => showDashboard());
 app.on("window-all-closed", () => {});
 app.on("before-quit", () => {

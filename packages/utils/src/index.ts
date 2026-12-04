@@ -1,5 +1,6 @@
 import { Temporal } from "@js-temporal/polyfill";
-export const PRODUCT_VERSION_LABEL = "1.0";
+import { version } from "../../../package.json";
+export const PRODUCT_VERSION_LABEL = version;
 export const UNNAMED_NOTE = "Untitled Note";
 export function compareDeadlines(a: { deadline?: string | null }, b: { deadline?: string | null }) {
   const value = (deadline?: string | null) => { const time = deadline ? Date.parse(deadline) : NaN; return Number.isFinite(time) ? time : Infinity; };

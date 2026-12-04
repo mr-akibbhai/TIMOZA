@@ -351,7 +351,7 @@ export interface DesktopBridge {
   widget(
     action: "show" | "hide" | "dashboard" | "toggle" | "quit",
   ): Promise<void>;
-  preferences(patch: Settings["widget"]): Promise<void>;
+  startupPreference(enabled?: boolean): Promise<boolean | null>;
   note(
     action: "open" | "close" | "topmost",
     userId: string,
