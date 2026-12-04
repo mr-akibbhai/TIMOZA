@@ -10,7 +10,6 @@ import {
   LogOut,
   Monitor,
   Moon,
-  Plus,
   Sun,
   Upload,
   UserRound,
@@ -33,8 +32,6 @@ export function Settings() {
     signOut,
   } = useApp();
   const { notify } = useUI();
-  const [category, setCategory] = useState("");
-  const [color, setColor] = useState("#a5edcf");
   const [password, setPassword] = useState("");
   const [zone, setZone] = useState(settings.timezone);
   const input = useRef<HTMLInputElement>(null);
@@ -350,55 +347,6 @@ export function Settings() {
               Enable background push
             </Button>
           )}
-        </section>
-        <section className="panel">
-          <div className="settings-title">
-            <Plus size={20} />
-            <div>
-              <h2>Your categories</h2>
-              <p>A place for every part of life.</p>
-            </div>
-          </div>
-          <div className="category-list">
-            {snapshot.data.categories.map((c) => (
-              <span key={c.id}>
-                <i style={{ background: c.color }} />
-                {c.name}
-              </span>
-            ))}
-          </div>
-          <form
-            className="row"
-            onSubmit={async (e) => {
-              e.preventDefault();
-              if (category.trim()) {
-                await execute({ type: "category", name: category, color });
-                setCategory("");
-              }
-            }}
-          >
-            <input
-              aria-label="New category name"
-              placeholder="New category"
-              maxLength={60}
-              value={category}
-              onChange={(e) => setCategory(e.target.value)}
-            />
-            <input
-              type="color"
-              aria-label="Category color"
-              value={color}
-              onChange={(e) => setColor(e.target.value)}
-            />
-            <Button
-              type="submit"
-              variant="secondary"
-              disabled={!category.trim()}
-            >
-              <Plus size={16} />
-              Add
-            </Button>
-          </form>
         </section>
         <section className="panel">
           <div className="settings-title">

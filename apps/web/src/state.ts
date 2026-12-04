@@ -6,9 +6,7 @@ export type Page =
   | "tasks"
   | "calendar"
   | "countdown"
-  | "widget"
   | "history"
-  | "analytics"
   | "notifications"
   | "sync"
   | "settings";
@@ -18,9 +16,7 @@ export const navigation = [
   "tasks",
   "calendar",
   "countdown",
-  "widget",
   "history",
-  "analytics",
   "notifications",
   "sync",
   "settings",

@@ -56,6 +56,27 @@ afterAll(async () => {
   await pg.close();
 });
 describe("actual PostgreSQL migration and authorization", () => {
+  it("persists custom note colors and both syllabus formats through the existing RPC", async () => {
+    await pg.exec("begin");
+    try {
+      let state = applyCommand(a, {type: "workspace", name: "Notes", customColor: "#2c0d47"});
+      const workspaceId = state.data.workspaces[0].id;
+      const item = {id: v4(), text: "Functions", done: false};
+      state = applyCommand(state, {type: "createTask", workspaceId, input: {
+        ...input, shortDescription: "Learn Python", description: "An existing syllabus\nAnother line", syllabusMode: "topics", checklist: [item],
+      }});
+      const task = state.data.tasks.at(-1)!;
+      state = applyCommand(state, {type: "checkItem", taskId: task.id, itemId: item.id, done: true});
+      for (const op of state.operations) expect((await push(op)).conflict).toBe(false);
+      const rows = await pg.query<{payload: Record<string, unknown>}>("select payload from tasks where id=$1", [task.id]);
+      expect(rows.rows[0].payload).toMatchObject({status: "open", shortDescription: "Learn Python",
+        description: "An existing syllabus\nAnother line", syllabusMode: "topics", checklist: [{...item, done: true}]});
+      const notes = await pg.query<{payload: Record<string, unknown>}>("select payload from workspaces where id=$1", [workspaceId]);
+      expect(notes.rows[0].payload).toMatchObject({color: "mint", customColor: "#2c0d47"});
+      await as(B);
+      expect((await pg.query("select payload from workspaces where id=$1", [workspaceId])).rows).toHaveLength(0);
+    } finally { await pg.exec("rollback"); }
+  });
   it("accepts syllabus/restore documents through the unchanged protected RPC and preserves owner isolation", async () => {
     await pg.exec("begin");
     try {

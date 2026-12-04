@@ -8,10 +8,6 @@ export async function waitForInitialDocument(app: ElectronApplication) {
   await page.waitForLoadState("domcontentloaded");
 }
 
-// Retained management features are deliberately reached through History in 1.3.
-export async function openAdvancedTools(page: Page) {
-  await page.waitForFunction(() => !!document.querySelector(".previous-tasks, .app-shell"));
-  const more = page.getByRole("button", { name: "More tools", exact: true });
-  if (await more.isVisible()) await more.click();
-  await expect(page.locator(".app-shell")).toBeVisible();
+export async function waitForDashboard(page: Page) {
+  await expect(page.getByRole("navigation", { name: "Main navigation" })).toBeVisible();
 }

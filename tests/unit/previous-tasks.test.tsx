@@ -4,7 +4,7 @@ import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react
 import { applyCommand, emptySnapshot } from "@timoza/core";
 import type { WorkspaceWindowPreferences } from "@timoza/types";
 import { AppContext, type AppContextValue } from "../../apps/web/src/context";
-import { PreviousTasks } from "../../apps/web/src/PreviousTasks";
+import { NoteOptions } from "../../apps/web/src/PaperNote";
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 const preferences: WorkspaceWindowPreferences = { alwaysOnTop: false, mode: "normal", scrollTop: 0 };
 function deferred() {
@@ -19,9 +19,10 @@ async function fixture() {
   const workspacePreferences = vi.fn((_user: string, _note: string, patch?: Partial<WorkspaceWindowPreferences>) => patch ? pending.promise : Promise.resolve({ ...preferences }));
   vi.stubGlobal("timoza", { workspacePreferences });
   const context = { snapshot, email: null, syncing: false, syncError: null } as unknown as AppContextValue;
-  const view = (id: string) => <AppContext.Provider value={context}><PreviousTasks selectedNote={id} selectNote={vi.fn()} openTask={vi.fn()} advanced={vi.fn()} /></AppContext.Provider>;
+  const view = (id: string) => <AppContext.Provider value={context}><NoteOptions key={id} workspace={snapshot.data.workspaces.find(note => note.id === id)!} close={vi.fn()} native /></AppContext.Provider>;
   const ui = render(view(first.id));
-  await waitFor(() => expect(ui.getByLabelText("Note display mode", { exact: true })).toBeDefined());
+  fireEvent.click(ui.getByText("Manage note"));
+  await waitFor(() => expect(workspacePreferences).toHaveBeenCalledWith(snapshot.userId, first.id));
   const control = () => ui.getByLabelText("Note display mode", { exact: true }) as HTMLSelectElement;
   return { ui, view, control, pending, workspacePreferences, first, second, user: snapshot.userId };
 }

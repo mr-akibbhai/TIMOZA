@@ -46,6 +46,8 @@ export const recurrenceSchema = z
 export const taskInputSchema = z.object({
   title: z.string().trim().min(1, "Give your task a title").max(240),
   description: z.string().max(10000).default(""),
+  shortDescription: z.string().max(1000).optional(),
+  syllabusMode: z.enum(["text", "topics"]).optional(),
   categoryId: uuid.nullable(),
   priority: z.enum(priorities),
   deadline: timestamp,
@@ -86,6 +88,7 @@ export const layoutSchema = z.object({
 export const workspaceSchema = baseSchema.extend({
   name: z.string().trim().min(1).max(80),
   color: z.enum(["mint", "violet", "blue", "rose", "amber"]),
+  customColor: z.string().regex(/^#[0-9a-fA-F]{6}$/).nullable().optional(),
   layout: layoutSchema,
 });
 export const taskCardSchema = baseSchema
@@ -270,6 +273,7 @@ export type Command =
       id?: string;
       name?: string;
       color?: Workspace["color"];
+      customColor?: Workspace["customColor"];
       layout?: Partial<NoteLayout>;
     }
   | {
@@ -285,6 +289,7 @@ export type Command =
   | {
       type: "editTask";
       id: string;
+      expectedVersion?: number;
       input: TaskInput;
       scope?: "one" | "future" | "series";
       rule?: Recurrence;

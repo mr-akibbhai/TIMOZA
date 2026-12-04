@@ -7,7 +7,7 @@ import {
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { openAdvancedTools, waitForInitialDocument } from "./readiness";
+import { waitForDashboard, waitForInitialDocument } from "./readiness";
 let app: ElectronApplication;
 let userData: string;
 test.describe.configure({ mode: "serial" });
@@ -20,8 +20,7 @@ const launch = async () => {
   });
   await waitForInitialDocument(app);
   const controller = app.windows().find((p) => p.url().startsWith("file:") && !p.url().includes("#"))!;
-  await openAdvancedTools(controller);
-  await controller.evaluate(() => window.timoza!.widget("show"));
+  await waitForDashboard(controller);
   return app;
 };
 test.beforeAll(async () => {
@@ -29,110 +28,14 @@ test.beforeAll(async () => {
   app = await launch();
   await expect
     .poll(() => app.windows().filter((w) => w.url().startsWith("file:")).length)
-    .toBe(2);
+    .toBe(1);
 });
 test.afterAll(async () => {
   await app?.close(); /* Isolated test data is retained for diagnosis; never delete user data. */
 });
-test("creates isolated dashboard and independent normal-layer widget", async () => {
-  await expect.poll(() => app.windows().length).toBe(2);
-  const windows = await app.evaluate(({ BrowserWindow }) =>
-    BrowserWindow.getAllWindows().map((w) => ({
-      title: w.getTitle(),
-      onTop: w.isAlwaysOnTop(),
-    })),
-  );
-  expect(windows.some((w) => w.onTop)).toBe(false);
-  for (const w of app.windows()) {
-    await expect
-      .poll(() =>
-        w.evaluate(() => ({
-          node: typeof (window as unknown as { require: unknown }).require,
-          process: typeof (window as unknown as { process: unknown }).process,
-          bridge: typeof window.timoza,
-        })),
-      )
-      .toEqual({ node: "undefined", process: "undefined", bridge: "object" });
-  }
-});
-test("SQLite changes propagate between dashboard and widget", async () => {
-  const dashboard = app.windows().find((w) => !w.url().includes("#widget"))!;
-  const widget = app.windows().find((w) => w.url().includes("#widget"))!;
-  await expect(dashboard.getByRole("button", { name: "New task", exact: true })).toBeVisible();
-  const uid = await dashboard.evaluate(() => window.timoza!.currentAccount());
-  expect(await widget.evaluate(() => window.timoza!.currentAccount())).toBe(uid);
-  await dashboard
-    .getByRole("button", { name: "New task", exact: true })
-    .click();
-  await dashboard.getByLabel("Task title").fill("Persisted desktop task");
-  await dashboard
-    .getByRole("button", { name: "Create task", exact: true })
-    .click();
-  await expect(widget.getByText("Persisted desktop task")).toBeVisible();
-  expect(await dashboard.evaluate(() => localStorage.getItem("timoza-local-id"))).toBe(uid);
-  await widget
-    .getByRole("button", { name: "Complete Persisted desktop task" })
-    .click();
-  await expect(widget.getByText("Persisted desktop task")).toBeHidden();
-});
-test("widget can be hidden and shown through restricted IPC", async () => {
-  const dashboard = app.windows().find((w) => !w.url().includes("#widget"))!;
-  await dashboard.evaluate(() => window.timoza!.widget("hide"));
-  expect(
-    await app.evaluate(({ BrowserWindow }) =>
-      BrowserWindow.getAllWindows()
-        .find((w) => w.webContents.getURL().includes("#widget"))!
-        .isVisible(),
-    ),
-  ).toBe(false);
-  await dashboard.evaluate(() => window.timoza!.widget("show"));
-  expect(
-    await app.evaluate(({ BrowserWindow }) =>
-      BrowserWindow.getAllWindows()
-        .find((w) => w.webContents.getURL().includes("#widget"))!
-        .isVisible(),
-    ),
-  ).toBe(true);
-});
-test("changes topmost/opacity and keeps the widget useful with a hidden dashboard", async () => {
-  const dashboard = app.windows().find((w) => !w.url().includes("#widget"))!,
-    widget = app.windows().find((w) => w.url().includes("#widget"))!;
-  await widget.evaluate(() =>
-    window.timoza!.preferences({
-      expanded: true,
-      alwaysOnTop: false,
-      opacity: 0.8,
-      startup: false,
-    }),
-  );
-  const state = await app.evaluate(({ BrowserWindow }) => {
-    const w = BrowserWindow.getAllWindows().find((w) =>
-      w.webContents.getURL().includes("#widget"),
-    )!;
-    return { top: w.isAlwaysOnTop(), opacity: w.getOpacity() };
-  });
-  expect(state.top).toBe(false);
-  expect(state.opacity).toBeCloseTo(0.8, 1);
-  await app.evaluate(({ BrowserWindow }) =>
-    BrowserWindow.getAllWindows()
-      .find((w) => !w.webContents.getURL().includes("#widget"))!
-      .close(),
-  );
-  await expect(
-    widget.getByRole("button", { name: "Quick add", exact: true }),
-  ).toBeVisible();
-  await widget.evaluate(() => window.timoza!.widget("dashboard"));
-  await expect(
-    dashboard.getByRole("button", { name: "New task", exact: true }),
-  ).toBeVisible();
-  await widget.evaluate(() =>
-    window.timoza!.preferences({
-      expanded: false,
-      alwaysOnTop: true,
-      opacity: 1,
-      startup: false,
-    }),
-  );
+test("creates an isolated dashboard with normal window stacking", async () => {
+  expect(await app.evaluate(({app}) => app.getPath("userData"))).toBe(userData);
+  expect(await app.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows().map(w => w.isAlwaysOnTop()))).toEqual([false]);
 });
 test("rejects invalid IPC commands", async () => {
   const dashboard = app.windows().find((w) => !w.url().includes("#widget"))!;
@@ -149,6 +52,12 @@ test("rejects invalid IPC commands", async () => {
   expect(result).toBe("rejected");
 });
 test("SQLite and completed history survive restart", async () => {
+  const active = app.windows().find(w => !w.url().includes("#"))!;
+  await active.evaluate(async () => {
+    const uid = (await window.timoza!.currentAccount())!;
+    const next = await window.timoza!.execute(uid, {type:"createTask", input:{title:"Persisted desktop task",description:"",deadline:"2027-12-03T12:00:00Z",timezone:"Asia/Dhaka",categoryId:null,priority:"medium",labels:[],reminderMinutes:[]}});
+    await window.timoza!.execute(uid,{type:"taskAction",id:next.data.tasks.at(-1)!.id,action:"complete"});
+  });
   await app.close();
   app = await launch();
   await expect
@@ -168,10 +77,8 @@ test("SQLite and completed history survive restart", async () => {
       (window) =>
         window.url().startsWith("file:") && !window.url().includes("#widget"),
     )!;
-  await dashboard
-    .getByRole("navigation", { name: "Main navigation" })
-    .getByRole("button", { name: "History", exact: true })
-    .click();
+  await dashboard.getByLabel("Additional tools", {exact:true}).first().click();
+  await dashboard.getByRole("navigation", { name: "Additional tools" }).getByRole("button", { name: "History", exact: true }).click();
   await expect(
     dashboard.getByText("Persisted desktop task").first(),
   ).toBeVisible();
@@ -220,7 +127,7 @@ test("independent floating notes keep secure IPC, topmost and per-window bounds"
     .toBe(2);
   const first = app.windows().find((w) => w.url().includes(ids.taskIds[0]))!;
   await expect(
-    first.getByRole("button", { name: "Task actions: Floating networks", exact: true }),
+    first.getByRole("heading", { name: "Floating networks", exact: true }),
   ).toBeVisible();
   expect(
     await first.evaluate(() => ({

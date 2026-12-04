@@ -1,0 +1,75 @@
+.redesign-shell { display: flex; flex-direction: column; min-height: 100dvh; background: var(--bg); }
+.redesign-header, .redesign-footer {
+  display: flex; align-items: center; gap: 18px;
+  padding: 12px clamp(16px, 4vw, 58px);
+  background: var(--panel); border-bottom: 1px solid var(--border);
+}
+.redesign-header { position: sticky; top: 0; z-index: 2; -webkit-app-region: drag; }
+.redesign-header button, .redesign-header nav { -webkit-app-region: no-drag; }
+.redesign-brand, .redesign-controls { display: flex; align-items: center; gap: 9px; flex-shrink: 0; }
+.redesign-brand { font-size: 15px; font-weight: 750; letter-spacing: .14em; }
+.redesign-brand .brand-mark { width: 33px; height: 33px; font-size: 19px; }
+.redesign-header nav { display: flex; align-items: center; gap: 4px; margin-inline: auto; }
+.redesign-header nav button, .redesign-footer button, .redesign-footer summary {
+  display: inline-flex; align-items: center; gap: 7px; min-height: 37px;
+  padding: 5px 10px; border-radius: 9px; color: var(--text); font-size: 14px;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+.redesign-header nav button:hover, .redesign-footer button:hover, .redesign-footer summary:hover { background: var(--panel-hover); }
+.redesign-header nav [aria-current="page"], .task-views [aria-pressed="true"] { background: var(--accent-tint); color: var(--accent); }
+.redesign-main { width: min(100%, 1400px); margin-inline: auto; padding: clamp(20px, 5vw, 64px); flex: 1; min-width: 0; }
+.redesign-footer { flex-wrap: wrap; border-top: 1px solid var(--border); border-bottom: 0; justify-content: space-between; color: var(--muted); font-size: 13px; }
+.redesign-footer details { position: relative; }
+.redesign-footer details nav { position: absolute; right: 0; bottom: 100%; display: grid; min-width: 156px; padding: 6px; background: var(--panel); border: 1px solid var(--border); border-radius: 10px; box-shadow: var(--shadow); z-index: 3; }
+.redesign-heading { display: flex; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; gap: 14px; margin-bottom: 24px; }
+.redesign-heading h1 { margin: 0; font-size: clamp(28px, 5vw, 48px); line-height: 1.14; font-weight: 670; letter-spacing: -.04em; }
+.redesign-heading p { color: var(--muted); margin-top: 8px; }
+.notes-grid, .my-tasks-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 315px), 1fr)); gap: 17px; align-items: start; }
+.notes-empty { display: grid; place-items: center; gap: 8px; text-align: center; padding: 36px 18px; border: 1px dashed var(--border); border-radius: 16px; color: var(--muted); margin: 12px 0; }
+.notes-empty h2 { color: var(--text); font-size: 20px; font-weight: 650; }
+.retained-notes, .task-advanced { margin-top: 18px; padding: 12px; border: 1px solid var(--border); border-radius: 10px; }
+.retained-notes[open] summary, .task-advanced[open] summary { margin-bottom: 12px; }
+.task-advanced > label { margin-block: 8px; display: grid; gap: 4px; }
+.task-views { display: flex; flex-wrap: wrap; gap: 7px; margin-bottom: 18px; }
+.task-views button { padding: 8px 12px; border-radius: 9px; border: 1px solid var(--border); background: var(--panel); font-size: 14px; }
+.task-views button:hover { border-color: var(--accent); }
+.my-tasks-grid .paper-task { padding: 17px; background: var(--panel); border: 1px solid var(--border); border-radius: 13px; }
+.notes-grid .paper-note { border-radius: 17px; overflow: hidden; height: auto; border: 1px solid var(--border); }
+.paper-note { color: var(--note-ink, var(--paper-ink)); background: var(--note-paper, var(--paper)); }
+.paper-note .paper-drag-strip { display: flex; min-height: 48px; gap: 6px; border-bottom: 1px solid color-mix(in srgb, currentColor 15%, transparent); padding: 6px 10px; }
+.paper-note .paper-note-name { font-size: 15px; font-weight: 660; opacity: 1; }
+.paper-icon { display: inline-grid; place-items: center; border-radius: 8px; min-width: 34px; min-height: 34px; color: inherit; -webkit-app-region: no-drag; }
+.paper-icon:hover, .paper-task-controls button:hover { background: color-mix(in srgb, currentColor 11%, transparent); }
+.paper-content { padding: 13px 14px 16px; }
+.paper-note .paper-content > button { color: inherit; background: transparent; border: 1px solid color-mix(in srgb, currentColor 34%, transparent); }
+.paper-task-title { font-size: 18px; font-weight: 650; margin: 0; }
+.paper-task-heading { justify-content: space-between; }
+.paper-description, .paper-syllabus-text { margin: 7px 0; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; }
+.paper-note .paper-description, .paper-note .paper-syllabus-text { color: inherit; }
+.paper-description { font-size: 14px; }
+.paper-topics { margin: 8px 0; list-style: none; padding: 0; }
+.paper-topics label { display: flex; align-items: flex-start; gap: 8px; margin-block: 6px; font-size: 14px; overflow-wrap: anywhere; }
+.paper-topics input { width: auto; flex-shrink: 0; margin-top: 4px; accent-color: var(--accent); }
+.paper-topics input:checked + span { text-decoration: line-through; }
+.paper-countdown { padding: 7px 10px; border-radius: 8px; }
+.paper-task-controls { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 11px; }
+.paper-task-controls button { display: inline-flex; gap: 5px; align-items: center; justify-content: center; width: auto; height: auto; min-height: 34px; max-width: 100%; padding: 4px 8px; border-radius: 7px; font-size: 13px; }
+.paper-task-controls svg { flex-shrink: 0; }
+.note-swatches { display: flex; gap: 7px; flex-wrap: wrap; margin: 8px 0; }
+.note-swatches button { width: 37px; height: 35px; border: 1px solid var(--border); border-radius: 9px; display: grid; place-items: center; }
+.custom-color { display: flex !important; gap: 12px; align-items: center; }
+.custom-color input { width: 55px; min-height: 33px; padding: 2px; }
+.topic-editor-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 8px; margin: 8px 0; }
+.topic-editor-row input[type="checkbox"] { width: auto; }
+.topic-editor-row button { padding: 8px; border-radius: 8px; }
+.topic-editor-row button:hover { background: var(--panel-hover); }
+@media (max-width: 670px) {
+  .redesign-header { flex-wrap: wrap; gap: 4px 10px; }
+  .redesign-controls { margin-left: auto; }
+  .redesign-header nav { order: 3; width: 100%; justify-content: space-between; }
+  .redesign-header nav button { padding-inline: 8px; }
+  .redesign-main { padding-inline: 14px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .redesign-header button, .redesign-footer button { transition: none; }
+}

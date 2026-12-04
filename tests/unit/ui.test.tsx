@@ -9,7 +9,7 @@ import {
 import { applyCommand, emptySnapshot } from "@timoza/core";
 import { Button, Countdown, Modal } from "@timoza/ui";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { MiniWidget } from "../../apps/web/src/Widget";
+import { MyTasks } from "../../apps/web/src/MyTasks";
 import { CountdownPage } from "../../apps/web/src/Tasks";
 import { AppContext, type AppContextValue } from "../../apps/web/src/context";
 afterEach(cleanup);
@@ -48,7 +48,7 @@ describe("accessible shared controls", () => {
       screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent),
     ).toEqual(["Earlier in UTC", "Later in UTC"]);
   });
-  it("shows every open task in expanded Mini, including tasks beyond the twentieth", () => {
+  it("shows every open task in My Tasks, including tasks beyond the twentieth", () => {
     let snapshot = emptySnapshot("71663ba0-b201-469f-8be1-8addb30bc32e");
     for (let i = 1; i <= 26; i++)
       snapshot = applyCommand(snapshot, {
@@ -64,7 +64,6 @@ describe("accessible shared controls", () => {
           reminderMinutes: [],
         },
       });
-    snapshot.data.user_settings[0].widget.expanded = true;
     const context = {
       snapshot,
       settings: snapshot.data.user_settings[0],
@@ -74,12 +73,12 @@ describe("accessible shared controls", () => {
     } as unknown as AppContextValue;
     render(
       <AppContext.Provider value={context}>
-        <MiniWidget preview />
+        <MyTasks noteId={null} />
       </AppContext.Provider>,
     );
     for (let i = 1; i <= 26; i++)
       expect(
-        screen.getByRole("button", { name: `Upcoming task ${i}` }),
+        screen.getByRole("heading", { name: `Upcoming task ${i}` }),
       ).toBeTruthy();
   });
   it("announces absolute countdown units and an explicit expired state", () => {

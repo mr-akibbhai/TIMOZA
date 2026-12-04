@@ -8,7 +8,6 @@ import { Button, Modal } from "@timoza/ui";
 import {
   Bell,
   CalendarDays,
-  ChartNoAxesCombined,
   Check,
   Cloud,
   History,
@@ -16,13 +15,10 @@ import {
   ListTodo,
   Menu,
   Moon,
-  Plus,
-  Search,
   Settings2,
   StickyNote,
   Sun,
   Timer,
-  UserRound,
   WifiOff,
   X,
 } from "lucide-react";
@@ -36,58 +32,38 @@ import { Calendar } from "./Calendar";
 import { cloud, nativeAuxiliary } from "./cloud";
 import { AppContext } from "./context";
 import { Dashboard } from "./Dashboard";
-import { Analytics, History as HistoryPage } from "./HistoryAnalytics";
+import { History as HistoryPage } from "./HistoryView";
 import { Notifications } from "./Notifications";
 import { Settings } from "./Settings";
 import { localUser, navigation, useUI, type Page } from "./state";
 import { Sync } from "./Sync";
 import { TaskForm } from "./TaskForm";
-import { CountdownPage, Tasks } from "./Tasks";
-import { MiniWidget, WidgetPage } from "./Widget";
-import { StickyDesk } from "./StickyDesk";
+import { CountdownPage } from "./Tasks";
 import { LegacyPaperNote } from "./PaperNote";
 import { useDesktopAccount, useWallClock } from "./desktop";
 import { subscribeRepositoryChanges } from "./query-subscription";
 import { FloatingWorkspace } from "./NoteWorkspace";
-import { isAndroid, useNativeSnapshot } from "./native";
+import { useNativeSnapshot } from "./native";
 import { PaperDesk } from "./PaperDesk";
-import { PreviousTasks } from "./PreviousTasks";
-const icons = [
-  StickyNote,
-  LayoutDashboard,
-  ListTodo,
-  CalendarDays,
-  Timer,
-  StickyNote,
-  History,
-  ChartNoAxesCombined,
-  Bell,
-  Cloud,
-  Settings2,
-];
-const labels = [
-  "Sticky desk",
-  "Overview",
-  "My tasks",
-  "Calendar",
-  "Countdown",
-  "Sticky widget",
-  "History",
-  "Analytics",
-  "Notifications",
-  "Sync manager",
-  "Settings",
-];
-const widget = window.timoza?.role === "widget";
+import { MyTasks } from "./MyTasks";
+import "./redesign.css";
+const destinations = {
+  desk: ["Notes", StickyNote],
+  dashboard: ["Overview", LayoutDashboard],
+  tasks: ["My Tasks", ListTodo],
+  calendar: ["Calendar", CalendarDays],
+  countdown: ["Countdown", Timer],
+  history: ["History", History],
+  notifications: ["Notifications", Bell],
+  sync: ["Sync", Cloud],
+  settings: ["Settings", Settings2],
+} as const;
 const floatingTask = window.timoza?.role === "note"
   ? /^#note=([a-f0-9-]{36})$/i.exec(location.hash)?.[1] : undefined;
 const floatingWorkspace = window.timoza?.role === "workspace"
   ? /^#workspace=([a-f0-9-]{36})$/i.exec(location.hash)?.[1] : undefined;
 export function App() {
-  const [advanced, setAdvanced] = useState(() => isAndroid || (navigation.includes(location.hash.slice(1) as Page) && location.hash !== "#desk"));
-  const [historyOpen, setHistoryOpen] = useState(false);
   const [historyNote, setHistoryNote] = useState<string | null>(null);
-  const [historyActivation, setHistoryActivation] = useState(0);
   const [session, setSession] = useState<Session | null>(null);
   const [authReady, setAuthReady] = useState(!cloud);
   const [emailAction, setEmailAction] = useState(() =>
@@ -113,7 +89,7 @@ export function App() {
   const [syncError, setSyncError] = useState<string | null>(null);
   const ui = useUI();
   const queryClient = useQueryClient();
-  useEffect(() => window.timoza?.onHistoryOpened((id) => { setHistoryNote(id); setAdvanced(false); setHistoryActivation((n) => n + 1); }), []);
+  useEffect(() => window.timoza?.onHistoryOpened(id => { setHistoryNote(id); useUI.getState().setPage("tasks"); }), []);
   // Auxiliary windows must not race the dashboard to create a guest identity.
   const requestedUser = nativeAuxiliary ? "" : session?.user.id ?? localUser();
   const desktop = useDesktopAccount(requestedUser, authReady, !nativeAuxiliary);
@@ -197,7 +173,6 @@ export function App() {
   useEffect(() => {
     setEditor(null);
     setHistoryNote(null);
-    setHistoryOpen(false);
     setConfirmation(null);
     setSyncError(null);
     setSyncing(false);
@@ -294,31 +269,17 @@ export function App() {
   ]);
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key === "k") {
-        e.preventDefault();
-        if (advanced) document.getElementById("global-search")?.focus();
-        else if (window.timoza) void window.timoza.history(userId, floatingWorkspace).catch((e: Error) => ui.notify(e.message));
-        else { setHistoryNote(historyNote); setHistoryOpen(true); }
-      }
-      if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
-        e.preventDefault();
-        const workspaceId = floatingWorkspace ?? historyNote;
-        if (advanced || workspaceId) setEditor({ workspaceId: workspaceId ?? undefined, revealNote: !advanced });
-        else {
-          ui.notify("Choose a note or select Create New Note first.");
-          if (window.timoza) void window.timoza.history(userId).catch((e: Error) => ui.notify(e.message));
-          else setHistoryOpen(true);
-        }
-      }
+      if (!(e.ctrlKey || e.metaKey) || e.key !== "Enter" || editor) return;
+      e.preventDefault();
+      if (floatingTask) return;
+      setEditor({ workspaceId: floatingWorkspace ?? historyNote ?? undefined });
     };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
-  }, [advanced, userId, historyNote, createNote]);
+  }, [editor, historyNote]);
   useEffect(() => {
     const onMessage = (event: MessageEvent) => {
       if (event.data?.type === "open-notifications") {
-        setHistoryOpen(false);
-        setAdvanced(true);
         ui.setPage("notifications");
       }
     };
@@ -343,9 +304,6 @@ export function App() {
       </div>
     );
   const settings = snapshot.data.user_settings[0];
-  const open = snapshot.data.tasks.filter(
-    (t) => t.status === "open" && !t.deletedAt && !t.archived,
-  ).length;
   const syncLabel = !online
     ? "Offline"
     : snapshot.conflicts.length
@@ -362,14 +320,12 @@ export function App() {
                 : "All changes synced"
               : "Saved on this device";
   const pages = {
-    desk: <StickyDesk />,
+    desk: <PaperDesk />,
     dashboard: <Dashboard />,
-    tasks: <Tasks />,
+    tasks: <MyTasks key={userId} noteId={historyNote} />,
     calendar: <Calendar />,
     countdown: <CountdownPage />,
-    widget: <WidgetPage />,
     history: <HistoryPage />,
-    analytics: <Analytics />,
     notifications: <Notifications />,
     sync: <Sync />,
     settings: <Settings />,
@@ -381,12 +337,12 @@ export function App() {
     settings,
     execute,
     edit: (task?: Task, date?: string, workspaceId?: string | null, focus?: "deadline" | "description") =>
-      setEditor({ task, date, workspaceId, focus, revealNote: !advanced }),
+      setEditor({ task, date, workspaceId, focus }),
     createNote,
     openHistory: (workspaceId?: string) => {
       setHistoryNote(workspaceId ?? null);
       if (window.timoza) void window.timoza.history(userId, workspaceId).catch((e: Error) => ui.notify(e.message));
-      else setHistoryOpen(true);
+      else ui.setPage("tasks");
     },
     confirm: (title: string, body: string, action: () => Promise<void>) =>
       setConfirmation({ title, body, action }),
@@ -407,224 +363,46 @@ export function App() {
       }
     },
   };
-  const previousTasks = <PreviousTasks key={userId} activation={historyActivation} selectedNote={historyNote} selectNote={setHistoryNote}
-    openTask={async (id) => {
-      if (window.timoza) { setHistoryNote(await window.timoza.showTask(userId, id)); return; }
-      await execute({ type: "restoreTask", id });
-      const current = await repository.read();
-      setHistoryNote(current.data.task_cards.find((c) => c.taskId === id)?.workspaceId ?? null);
-      setHistoryOpen(false);
-    }}
-    advanced={() => { setAdvanced(true); setHistoryOpen(false); }} close={window.timoza ? undefined : () => setHistoryOpen(false)} />;
   return (
     <AppContext.Provider value={context}>
       {floatingWorkspace ? (
         <FloatingWorkspace workspaceId={floatingWorkspace} />
       ) : floatingTask ? (
         <LegacyPaperNote taskId={floatingTask} />
-      ) : widget ? (
-        <div className="widget-route">
-          <MiniWidget />
-        </div>
-      ) : !advanced ? (
-        window.timoza ? previousTasks : <PaperDesk />
       ) : (
-        <div className="app-shell">
-          {ui.sidebar && (
-            <button
-              className="sidebar-scrim"
-              aria-label="Close navigation"
-              onClick={() => ui.setSidebar(false)}
-            />
-          )}
-          <aside className={`sidebar ${ui.sidebar ? "sidebar-open" : ""}`}>
-            <button className="brand" onClick={() => ui.setPage("desk")}>
-              <span className="brand-mark">T</span>
-              <span>
-                TIMOZA {PRODUCT_VERSION_LABEL}<small>TIME, BEAUTIFULLY SPENT.</small>
-              </span>
-            </button>
-            <div className="workspace-badge">
-              <span className="workspace-icon">
-                <UserRound size={17} />
-              </span>
-              <div>
-                <strong>Personal workspace</strong>
-                <small>
-                  {session ? "Connected account" : "A little room for your day"}
-                </small>
-              </div>
-            </div>
-            <div className="nav-caption">WORKSPACE</div>
+        <div className="redesign-shell">
+          <header className="redesign-header">
+            <button className="redesign-brand" onClick={() => ui.setPage("desk")}><span className="brand-mark">T</span>TIMOZA</button>
             <nav aria-label="Main navigation">
-              {navigation.map((p, i) => {
-                const Icon = icons[i];
-                return (
-                  <button
-                    key={p}
-                    className={`${ui.page === p ? "active" : ""} ${i === 7 ? "nav-divider" : ""}`}
-                    onClick={() => ui.setPage(p)}
-                    aria-current={ui.page === p ? "page" : undefined}
-                  >
-                    <Icon size={19} />
-                    <span>{labels[i]}</span>
-                    {p === "tasks" && open > 0 && <small>{open}</small>}
-                    {p === "sync" && snapshot.conflicts.length > 0 && (
-                      <small className="conflict-count">
-                        {snapshot.conflicts.length}
-                      </small>
-                    )}
-                  </button>
-                );
+              {(["desk", "tasks", "dashboard"] as const).map(p => {
+                const [label, Icon] = destinations[p];
+                return <button key={p} aria-current={ui.page === p ? "page" : undefined}
+                  onClick={() => { if (p === "tasks") setHistoryNote(null); ui.setPage(p); }}><Icon size={17} />{label}</button>;
               })}
             </nav>
-            <div className="sidebar-bottom">
-              <div className="mini-promo">
-                <span className="promo-spark">✦</span>
-                <strong>
-                  A little window.
-                  <br />A lot more focus.
-                </strong>
-                <p>Keep your deadlines close with TIMOZA Mini.</p>
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => ui.setPage("widget")}
-                >
-                  Explore sticky widget
-                </Button>
-              </div>
-              <button
-                className="profile"
-                onClick={() =>
-                  session ? ui.setPage("settings") : setAuth(true)
-                }
-              >
-                <span className="avatar">
-                  {session?.user.email?.[0].toUpperCase() ?? (
-                    <UserRound size={18} />
-                  )}
-                </span>
-                <div>
-                  <strong>
-                    {session?.user.email?.split("@")[0] ??
-                      "Your personal space"}
-                  </strong>
-                  <small>
-                    {session ? "Account settings" : "Local workspace"}
-                  </small>
-                </div>
-                <Settings2 size={16} />
-              </button>
+            <div className="redesign-controls">
+              <Button variant="ghost" size="icon" aria-label="Toggle theme" onClick={() => void execute({
+                type: "settings", patch: { theme: document.documentElement.dataset.theme === "dark" ? "light" : "dark" },
+              }).catch(() => {})}>
+                {document.documentElement.dataset.theme === "dark" ? <Sun size={19} /> : <Moon size={19} />}
+              </Button>
+              <Button variant="ghost" size="icon" aria-label="Settings" onClick={() => ui.setPage("settings")}><Settings2 size={19} /></Button>
+              <NativeWindowControls />
             </div>
-          </aside>
-          <div className="main-shell">
-            <header className="topbar">
-              {!isAndroid && <Button className="paper-return" aria-label="Return to sticky notes" variant="ghost" onClick={() => setAdvanced(false)}><StickyNote size={18} /><span className="paper-return-label">Return to sticky notes</span></Button>}
-              <div className="row">
-                <Button
-                  className="mobile-menu"
-                  variant="ghost"
-                  size="icon"
-                  aria-label="Open navigation"
-                  onClick={() => ui.setSidebar(true)}
-                >
-                  <Menu size={21} />
-                </Button>
-                <span className="breadcrumb">
-                  Workspace <span>/</span>{" "}
-                  <strong>{labels[navigation.indexOf(ui.page)]}</strong>
-                </span>
-              </div>
-              <div className="topbar-actions">
-                <NativeWindowControls />
-                <label className="global-search">
-                  <Search size={16} />
-                  <input
-                    id="global-search"
-                    aria-label="Search workspace"
-                    placeholder="Search anything…"
-                    value={ui.search}
-                    onChange={(e) => {
-                      ui.setSearch(e.target.value);
-                      ui.setPage("tasks");
-                    }}
-                  />
-                  <kbd>Ctrl K</kbd>
-                </label>
-                <Button className="top-add" onClick={() => setEditor({})}>
-                  <Plus size={17} />
-                  <span>New task</span>
-                </Button>
-                <span className="topbar-divider" />
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  aria-label="Toggle theme"
-                  onClick={() =>
-                    void execute({
-                      type: "settings",
-                      patch: {
-                        theme:
-                          document.documentElement.dataset.theme === "dark"
-                            ? "light"
-                            : "dark",
-                      },
-                    })
-                  }
-                >
-                  {document.documentElement.dataset.theme === "dark" ? (
-                    <Sun size={19} />
-                  ) : (
-                    <Moon size={19} />
-                  )}
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  aria-label="Open notifications"
-                  onClick={() => ui.setPage("notifications")}
-                >
-                  <Bell size={19} />
-                </Button>
-              </div>
-            </header>
-            <main className="main-content" id="main-content">
-              {pages[ui.page]}
-              <footer className="app-footer">
-                <span>
-                  TIMOZA {PRODUCT_VERSION_LABEL} <i />
-                  Keep your progress moving.
-                </span>
-                <button onClick={() => ui.setPage("sync")}>
-                  {!online ? <WifiOff size={13} /> : <Check size={13} />}
-                  {syncLabel}
-                </button>
-              </footer>
-            </main>
-            <nav className="mobile-bottom-nav" aria-label="Mobile navigation">
-              {(["desk", "tasks", "calendar", "countdown"] as Page[]).map(
-                (p) => {
-                  const i = navigation.indexOf(p),
-                    Icon = icons[i];
-                  return (
-                    <button
-                      key={p}
-                      className={ui.page === p ? "active" : ""}
-                      onClick={() => ui.setPage(p)}
-                    >
-                      <Icon size={20} />
-                      {labels[i]}
-                    </button>
-                  );
-                },
-              )}
-              <button onClick={() => ui.setSidebar(true)}>
-                <Menu size={20} />
-                More
-              </button>
-            </nav>
-          </div>
+          </header>
+          <main className="redesign-main" id="main-content">{pages[ui.page]}</main>
+          <footer className="redesign-footer">
+            <span>TIMOZA {PRODUCT_VERSION_LABEL}</span>
+            <button onClick={() => ui.setPage("sync")}>{!online ? <WifiOff size={14} /> : <Check size={14} />}{syncLabel}</button>
+            <details><summary aria-label="Additional tools"><Menu size={15} /> Tools</summary>
+              <nav aria-label="Additional tools">
+                {(["calendar", "countdown", "history", "notifications", "sync"] as const).map(p => {
+                  const [label, Icon] = destinations[p];
+                  return <button key={p} onClick={e => { e.currentTarget.closest("details")?.removeAttribute("open"); ui.setPage(p); }}><Icon size={15} />{label}</button>;
+                })}
+              </nav>
+            </details>
+          </footer>
         </div>
       )}
       {editor && (
@@ -635,12 +413,9 @@ export function App() {
           workspaceId={editor.workspaceId}
           initialFocus={editor.focus}
           revealNote={editor.revealNote}
-          close={() => { if (editor.revealNote && !editor.task && !window.timoza) setHistoryOpen(false); setEditor(null); }}
+          close={() => setEditor(null)}
         />
       )}
-      {!window.timoza && <Modal open={historyOpen} onOpenChange={setHistoryOpen} title="Previous Tasks" wide>
-        <div className="paper-history-dialog">{previousTasks}</div>
-      </Modal>}
       {auth && (
         <Auth
           close={() => {

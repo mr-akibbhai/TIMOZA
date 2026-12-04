@@ -42,12 +42,14 @@
 .native-window-controls button:last-of-type:hover { background: #bd4545; color: white; }
 .native-window-controls button:focus-visible, .paper-task-controls button:focus-visible { outline: 2px solid currentColor; outline-offset: 1px; }
 .paper-task-heading { display: flex; align-items: flex-start; gap: 10px; }
-.paper-task-heading .paper-task-title { flex: 1; min-width: 0; }
+.paper-task-heading .paper-task-title { flex: 1; min-width: 0; margin-top: 8px; }
+.paper-completion { display: grid; place-items: center; flex: none; width: 44px; height: 44px; cursor: pointer; }
+.paper-completion:has(:disabled), .paper-completion input:disabled { cursor: default; }
+.paper-completion input[type="checkbox"] { margin: 0; width: 20px; height: 20px; }
 .paper-task-controls { display: flex; gap: 3px; flex-shrink: 0; }
 .paper-task-controls button { display: grid; place-items: center; width: 30px; height: 30px; border: 1px solid #8885; border-radius: 4px; }
 .paper-task-controls button:hover, .paper-task-controls button[aria-pressed="true"] { background: #8882; }
 .paper-task.is-done .paper-task-title { text-decoration: line-through; opacity: .6; }
-.paper-done-label { display: inline-block; font-size: 12px; font-weight: 600; opacity: .75; }
 .paper-desk-toolbar { width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
 .product-version { color: var(--muted); font-size: 12px; }
 .note-task-context { margin-block: 12px; color: var(--muted); font-size: 13px; }

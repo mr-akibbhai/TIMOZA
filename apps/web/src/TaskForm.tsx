@@ -5,7 +5,6 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import {
   Plus,
-  CalendarClock,
   Repeat2,
   Check,
   Trash2,
@@ -15,7 +14,6 @@ import {
 } from "lucide-react";
 import { Button, Modal } from "@timoza/ui";
 import {
-  priorities,
   type Task,
   type TaskInput,
   type Recurrence,
@@ -26,12 +24,10 @@ import { DesktopNoteButton } from "./DesktopNoteButton";
 import { useUI } from "./state";
 const formSchema = z.object({
   title: z.string().trim().min(1, "Give your task a title").max(240),
+  shortDescription: z.string().max(1000),
   description: z.string().max(10000),
-  categoryId: z.string(),
-  priority: z.enum(priorities),
   deadline: z.string().min(1, "Choose a deadline"),
   timezone: z.string(),
-  labels: z.string(),
 });
 type Fields = z.infer<typeof formSchema>;
 export function TaskForm({
@@ -72,9 +68,11 @@ export function TaskForm({
   );
   const [scope, setScope] = useState<"one" | "future" | "series">("one");
   const [note, setNote] = useState("");
-  const [checklistText, setChecklistText] = useState(
-    task?.checklist?.map((i) => i.text).join("\n") ?? "",
-  );
+  const assignedNote = snapshot.data.task_cards.find(card => card.taskId === task?.id)?.workspaceId ?? "";
+  const [mode, setMode] = useState<"text" | "topics">(task?.syllabusMode ?? (task?.checklist?.length && !task.description.trim() ? "topics" : "text"));
+  const [topics, setTopics] = useState<NonNullable<TaskInput["checklist"]>>(task?.checklist ?? []);
+  const changeTopic = (id: string, patch: {text?: string; done?: boolean}) =>
+    setTopics(items => items.map(item => item.id === id ? { ...item, ...patch } : item));
   const zone = task?.timezone ?? settings.timezone;
   const defaultDeadline = date
     ? `${date}T18:00`
@@ -88,12 +86,10 @@ export function TaskForm({
     resolver: zodResolver(formSchema),
     defaultValues: {
       title: task?.title ?? "",
+      shortDescription: task?.shortDescription ?? "",
       description: task?.description ?? "",
-      categoryId: task?.categoryId ?? "",
-      priority: task?.priority ?? "medium",
       deadline: task ? toLocalInput(task.deadline, zone) : defaultDeadline,
       timezone: zone,
-      labels: task?.labels.join(", ") ?? "",
     },
   });
   useEffect(() => {
@@ -108,25 +104,12 @@ export function TaskForm({
       const input: TaskInput = {
         ...values,
         deadline,
-        categoryId: values.categoryId || null,
-        labels: values.labels
-          .split(",")
-          .map((v) => v.trim())
-          .filter(Boolean),
+        categoryId: task?.categoryId ?? null,
+        priority: task?.priority ?? "medium",
+        labels: task?.labels ?? [],
         reminderMinutes: reminders,
-        checklist: checklistText
-          .split("\n")
-          .map((t) => t.trim())
-          .filter(Boolean)
-          .map((text, i, lines) => {
-            const occurrence = lines
-              .slice(0, i)
-              .filter((t) => t === text).length;
-            const prior = task?.checklist?.filter((item) => item.text === text)[
-              occurrence
-            ];
-            return { id: prior?.id ?? v4(), text, done: prior?.done ?? false };
-          }),
+        syllabusMode: mode,
+        checklist: topics.filter(item => item.text.trim()),
       };
       const recurrence: Recurrence | undefined = recurring
         ? {
@@ -145,6 +128,7 @@ export function TaskForm({
           ? {
               type: "editTask",
               id: task.id,
+              expectedVersion: task.version,
               input,
               scope,
               rule: series && scope !== "one" ? recurrence : undefined,
@@ -152,7 +136,7 @@ export function TaskForm({
           : { type: "createTask", input, recurrence, workspaceId },
       );
       if (!task && revealNote && workspaceId && window.timoza)
-        await window.timoza.workspaceWindow("open", snapshot.userId, workspaceId).catch(() => useUI.getState().notify("Task saved. Open it from Previous Tasks if its window is not visible."));
+        await window.timoza.workspaceWindow("open", snapshot.userId, workspaceId).catch(() => useUI.getState().notify("Task saved. Open it from My Tasks if its window is not visible."));
       close();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Unable to save task");
@@ -182,12 +166,7 @@ export function TaskForm({
       onOpenChange={(open) => {
         if (!open) close();
       }}
-      title={task ? "Task details" : "Make room for what matters"}
-      description={
-        task
-          ? "Edit the details, capture a note, or move this task forward."
-          : "One clear task. One visible deadline."
-      }
+      title={task ? "Edit Task" : "Create New Task"}
       wide
     >
       {!task && workspaceId && <p className="note-task-context">Note: <strong>{snapshot.data.workspaces.find((w) => w.id === workspaceId)?.name}</strong>. Your new task will be added to this note.</p>}
@@ -196,7 +175,7 @@ export function TaskForm({
           Task title
           <input
             autoFocus
-            placeholder="What would you like to get done?"
+            maxLength={240}
             {...register("title")}
           />
           {errors.title && (
@@ -204,75 +183,39 @@ export function TaskForm({
           )}
         </label>
         <label>
-          Syllabus
-          <textarea
-            placeholder="A little context, a clear next step…"
-            rows={3}
-            {...register("description")}
-          />
+          Short description (optional)
+          <textarea maxLength={1000} rows={2} {...register("shortDescription")} />
         </label>
         <label>
-          Checklist{" "}
-          <textarea
-            aria-label="Checklist, one item per line"
-            rows={3}
-            maxLength={30000}
-            placeholder="One step per line"
-            value={checklistText}
-            onChange={(e) => setChecklistText(e.target.value)}
-          />
+          Deadline ({zone})
+          <input type="datetime-local" required {...register("deadline")} />
         </label>
-        <div className="form-grid">
-          <label>
-            <span>
-              <CalendarClock size={15} />
-              Deadline
-            </span>
-            <input type="datetime-local" required {...register("deadline")} />
-          </label>
-          <label>
-            Timezone
-            <input list="timezones" {...register("timezone")} />
-            <datalist id="timezones">
-              {[
-                "Asia/Dhaka",
-                "UTC",
-                "America/New_York",
-                "Europe/London",
-                "Asia/Kolkata",
-                "Asia/Tokyo",
-                "Australia/Sydney",
-              ].map((t) => (
-                <option key={t}>{t}</option>
-              ))}
-            </datalist>
-          </label>
-          <label>
-            Category
-            <select {...register("categoryId")}>
-              <option value="">Uncategorized</option>
-              {snapshot.data.categories.map((c) => (
-                <option value={c.id} key={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Priority
-            <select {...register("priority")}>
-              {priorities.map((p) => (
-                <option key={p} value={p}>
-                  {p[0].toUpperCase() + p.slice(1)}
-                </option>
-              ))}
-            </select>
-          </label>
-        </div>
         <label>
-          Labels <span className="muted">· separated by commas</span>
-          <input placeholder="deep work, semester 4" {...register("labels")} />
+          Syllabus mode
+          <select value={mode} onChange={e => setMode(e.target.value as typeof mode)}>
+            <option value="text">Text</option>
+            <option value="topics">Topic checklist</option>
+          </select>
         </label>
+        {mode === "text" ? <label>
+          Syllabus (optional)
+          <textarea maxLength={10000} rows={4} {...register("description")} />
+        </label> : <fieldset className="syllabus-editor">
+          <legend>Syllabus topics</legend>
+          {topics.map((item, index) => <div className="topic-editor-row" key={item.id}>
+            <input type="checkbox" aria-label={"Topic " + (index + 1) + " completed"} checked={item.done}
+              onChange={e => changeTopic(item.id, { done: e.target.checked })} />
+            <input aria-label={"Topic " + (index + 1)} value={item.text} maxLength={500} required
+              onChange={e => changeTopic(item.id, { text: e.target.value })} />
+            <button type="button" aria-label={"Remove topic " + (index + 1)}
+              onClick={() => setTopics(items => items.filter(topic => topic.id !== item.id))}><Trash2 size={16} /></button>
+          </div>)}
+          <Button type="button" variant="secondary" disabled={topics.length >= 100}
+            onClick={() => setTopics(items => [...items, { id: v4(), text: "", done: false }])}>Add topic</Button>
+        </fieldset>}
+        <details className="task-advanced">
+          <summary>Schedule and reminders</summary>
+          <label>Timezone<input {...register("timezone")} /></label>
         <fieldset>
           <legend>Remind me before the deadline</legend>
           <div className="chip-options">
@@ -430,6 +373,7 @@ export function TaskForm({
             </select>
           </label>
         )}
+        </details>
         {error && (
           <div className="error-box" role="alert">
             {error}
@@ -457,7 +401,19 @@ export function TaskForm({
         </div>
       </form>
       {task && (
-        <div className="task-extra">
+        <details className="task-extra">
+          <summary>Task actions and activity</summary>
+          <label>Move to note
+            <select value={assignedNote} onChange={e => {
+              const workspaceId = e.target.value || null;
+              void execute({ type: "taskCard", taskId: task.id, workspaceId }).then(close).catch(() => {});
+            }}>
+              <option value="">My Tasks</option>
+              {snapshot.data.workspaces.filter(note => !note.layout.closed).map(note => (
+                <option key={note.id} value={note.id}>{note.name}</option>
+              ))}
+            </select>
+          </label>
           <div className="row wrap">
             <DesktopNoteButton task={task} />
             <Button
@@ -528,7 +484,7 @@ export function TaskForm({
                 </div>
               ))}
           </div>
-        </div>
+        </details>
       )}
     </Modal>
   );

@@ -17,30 +17,35 @@ it("the retained task list restores archived Done tasks through the Active resto
   fireEvent.click(ui.getByLabelText("Actions for Archived Done")); fireEvent.click(ui.getByRole("button", { name: "Restore task" }));
   await waitFor(() => expect(execute).toHaveBeenCalledExactlyOnceWith({ type: "restoreTask", id }));
 });
-function fixture() {
-  const createNote = vi.fn(async () => "created-note-id"), selected = vi.fn();
+function fixture(createNote = vi.fn(async () => "created-note-id")) {
+  const selected = vi.fn();
   const ui = render(<AppContext.Provider value={{ createNote } as unknown as AppContextValue}><CreateNoteButton onCreated={selected} /></AppContext.Provider>);
-  fireEvent.click(ui.getByRole("button", { name: "Create New Note" }));
   return { ui, createNote, selected };
 }
-it("creates an unnamed note without requiring a name or a category", async () => {
-  const f = fixture(); expect(f.ui.getByText("This will create a separate note for your tasks.")).toBeDefined();
-  fireEvent.click(f.ui.getByRole("button", { name: "Create Note" }));
+it("creates and selects an unnamed note on one click without a dialog", async () => {
+  const f = fixture();
+  fireEvent.click(f.ui.getByRole("button", { name: "Create New Note" }));
   await waitFor(() => expect(f.selected).toHaveBeenCalledWith("created-note-id"));
-  expect(f.createNote).toHaveBeenCalledExactlyOnceWith("Untitled Note");
+  expect(f.createNote).toHaveBeenCalledExactlyOnceWith();
+  expect(f.ui.queryByRole("dialog")).toBeNull();
 });
-it("uses an optional trimmed name and selects the new note", async () => {
-  const f = fixture(); fireEvent.change(f.ui.getByLabelText("Note Name (Optional)"), { target: { value: "  Varsity  " } });
-  fireEvent.click(f.ui.getByRole("button", { name: "Create Note" }));
-  await waitFor(() => expect(f.selected).toHaveBeenCalledOnce()); expect(f.createNote).toHaveBeenCalledExactlyOnceWith("Varsity");
+it("holds a second click until the pending note creation finishes", async () => {
+  let finish!: (id: string) => void;
+  const createNote = vi.fn(() => new Promise<string>(resolve => { finish = resolve; }));
+  const f = fixture(createNote);
+  fireEvent.click(f.ui.getByRole("button", { name: "Create New Note" }));
+  const pending = f.ui.getByRole("button", { name: "Creating…" }) as HTMLButtonElement;
+  expect(pending.disabled).toBe(true);
+  fireEvent.click(pending);
+  finish("created-note-id");
+  await waitFor(() => expect(f.selected).toHaveBeenCalledOnce());
+  expect(createNote).toHaveBeenCalledOnce();
 });
-it("cancelling new note creation makes no durable write", () => {
-  const f = fixture(); fireEvent.click(f.ui.getByRole("button", { name: "Cancel" })); expect(f.createNote).not.toHaveBeenCalled(); expect(f.selected).not.toHaveBeenCalled();
-});
-it("keeps a failed creation open with an error instead of selecting a phantom note", async () => {
-  const f = fixture(); f.createNote.mockRejectedValueOnce(new Error("Could not save note"));
-  fireEvent.click(f.ui.getByRole("button", { name: "Create Note" }));
-  await waitFor(() => expect(f.ui.getByRole("alert").textContent).toBe("Could not save note")); expect(f.selected).not.toHaveBeenCalled();
+it("shows a creation failure without selecting a phantom note", async () => {
+  const f = fixture(vi.fn(async () => { throw Error("Could not save note"); }));
+  fireEvent.click(f.ui.getByRole("button", { name: "Create New Note" }));
+  await waitFor(() => expect(f.ui.getByRole("alert").textContent).toBe("Could not save note"));
+  expect(f.selected).not.toHaveBeenCalled();
 });
 it("native controls request only minimize and hide, never deletion or quit", async () => {
   const windowControl = vi.fn(async () => {}); vi.stubGlobal("timoza", { windowControl });

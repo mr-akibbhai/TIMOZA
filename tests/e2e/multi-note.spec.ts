@@ -1,56 +1,32 @@
-import { expect, test, type Page } from "@playwright/test";
-import { openAdvancedTools } from "./readiness";
-test.setTimeout(60000);
-const create = async (page: Page, name: string) => {
-  await page.getByRole("button", { name: "Create New Note", exact: true }).click();
-  const creation = page.getByRole("dialog", { name: "Create New Note", exact: true });
-  await creation.getByLabel("Note Name (Optional)", { exact: true }).fill(name);
-  await creation.getByRole("button", { name: "Create Note", exact: true }).click();
-  await expect(creation).toBeHidden();
-  await page.getByLabel("Note title", { exact: true }).fill(name);
-  await page.getByLabel("Note title", { exact: true }).press("Enter");
-  return page.getByRole("dialog", { name: "Task list", exact: true });
-};
-const add = async (page: Page, name: string, description = "A short description.") => {
-  await page.getByRole("button", { name: "Add to This Note", exact: true }).click();
-  const editor = page.getByRole("dialog", { name: "Make room for what matters", exact: true });
-  await editor.getByLabel("Task title", { exact: true }).fill(name);
-  await editor.getByLabel("Syllabus", { exact: true }).fill(description);
-  await editor.getByLabel("Deadline", { exact: false }).fill("2027-01-01T18:00");
-  await editor.getByRole("button", { name: "Create task", exact: true }).click();
-  await expect(editor).toBeHidden();
-};
-const close = (page: Page) => page.getByRole("button", { name: "Close note window", exact: true }).click();
-const navigate = (page: Page, name: string) => page.getByRole("navigation", { name: "Main navigation" }).getByRole("button", { name, exact: true }).click();
-test.beforeEach(async ({ page }) => { await page.goto("/"); await openAdvancedTools(page); await expect(page.getByRole("button", { name: "Create New Note", exact: true })).toBeVisible(); });
+import {expect, test} from "@playwright/test";
+import {addNoteTask, createNote} from "./note-helpers";
 
-test("web notes create offline, hold several tasks and persist their separate collections", async ({ page, context }) => {
-  const note = await create(page, "Offline study");
+test.beforeEach(async ({page}) => {await page.goto("/"); await expect(page.getByRole("heading",{name:"Your notes"})).toBeVisible();});
+
+test("web notes create offline and retain independent task identities", async ({page,context}) => {
+  const study=await createNote(page,"Offline study");
   await context.setOffline(true);
-  await add(page, "Python", "A one-line summary. ".repeat(40));
-  await add(page, "Assignment");
-  await expect(note.locator(".note-count")).toHaveText("2 active · 0 completed");
-  await expect(note.locator(".note-list-description").first()).toHaveCSS("text-overflow", "ellipsis");
-  const ids = await note.locator(".note-list-task").evaluateAll((items) => items.map((e) => e.getAttribute("data-testid")));
-  await close(page);
-  const second = await create(page, "Personal"); await add(page, "Reading");
-  await expect(second.locator(".note-list-task")).toHaveCount(1); await close(page);
-  await context.setOffline(false); await page.reload();
-  await openAdvancedTools(page);
-  await page.getByRole("button", { name: "Open note Offline study", exact: true }).click();
-  expect(await page.locator(".note-list-task").evaluateAll((items) => items.map((e) => e.getAttribute("data-testid")))).toEqual(ids);
-  await expect(page.locator(".note-count")).toHaveText("2 active · 0 completed");
-  await close(page);
-  await expect(page.locator(".note-library-card")).toHaveCount(2);
+  await addNoteTask(page,study,"Python","A one-line summary. ".repeat(40));
+  await addNoteTask(page,study,"Assignment");
+  const ids=await study.locator(".paper-task").evaluateAll(items=>items.map(e=>e.getAttribute("data-testid")));
+  expect(ids).toHaveLength(2);
+  const personal=await createNote(page,"Personal");
+  await addNoteTask(page,personal,"Reading");
+  await context.setOffline(false);
+  await page.reload();
+  await expect(study.locator(".paper-task")).toHaveCount(2);
+  await expect(personal.locator(".paper-task")).toHaveCount(1);
+  expect(await study.locator(".paper-task").evaluateAll(items=>items.map(e=>e.getAttribute("data-testid")))).toEqual(ids);
 });
 
 test("history filters, hides individually/in bulk and clears only after explicit confirmation", async ({ page }) => {
-  await create(page, "History study");
-  await add(page, "Completed task", "Original completed description"); await add(page, "Active task"); await add(page, "Deleted task");
-  await page.getByRole("checkbox", { name: "Complete Completed task", exact: true }).click();
-  await page.getByLabel("Task options: Deleted task").click(); await page.getByRole("button", { name: "Delete task", exact: true }).click();
-  await page.getByRole("dialog", { name: "Delete task?", exact: true }).getByRole("button", { name: "Confirm", exact: true }).click();
-  await close(page); await navigate(page, "History");
+  const note = await createNote(page, "History study");
+  await addNoteTask(page, note, "Completed task", "Original completed description"); await addNoteTask(page, note, "Active task"); await addNoteTask(page, note, "Deleted task");
+  await page.getByRole("checkbox", { name: "Completed: Completed task", exact: true }).check();
+  await page.getByRole("button", {name:"Edit Deleted task"}).click(); await page.getByRole("button", { name: "Delete task", exact: true }).click();
+  await page.getByRole("dialog", { name: "Delete this task?", exact: true }).getByRole("button", { name: "Confirm", exact: true }).click();
+  await page.getByLabel("Additional tools", {exact:true}).first().click();
+  await page.getByRole("navigation", {name:"Additional tools"}).getByRole("button", {name:"History",exact:true}).click();
   await page.getByLabel("Filter activity").selectOption("completed");
   await expect(page.locator(".history-entry")).toHaveCount(1);
   await expect(page.locator(".history-context")).toContainText("History study");
@@ -76,27 +52,29 @@ test("history filters, hides individually/in bulk and clears only after explicit
   await expect(page.locator(".history-entry")).toHaveCount(count);
   await page.getByLabel("Select all shown history").check(); await page.getByRole("button", { name: "Restore selected", exact: true }).click();
   await page.getByLabel("History visibility").selectOption("visible"); await expect(page.locator(".history-entry")).toHaveCount(count);
-  await navigate(page, "Sticky desk");
-  await page.getByRole("button", { name: "Open note History study", exact: true }).click();
-  await expect(page.locator(".note-count")).toHaveText("1 active · 1 completed");
-  await expect(page.getByRole("button", { name: "Active task", exact: true })).toBeVisible();
+  await page.getByRole("navigation", {name:"Main navigation"}).getByRole("button", {name:"Notes"}).click();
+  await expect(note.locator(".paper-task")).toHaveCount(2);
+  await expect(note.getByRole("heading", {name:"Active task", exact:true})).toBeVisible();
 });
 
-test("archiving a web note confirms a destination and preserves every task identity", async ({ page }) => {
-  await create(page, "Study"); await add(page, "Task one"); await add(page, "Task two");
-  const ids = await page.locator(".note-list-task").evaluateAll((items) => items.map((e) => e.getAttribute("data-testid")));
-  await close(page); await create(page, "Personal"); await add(page, "Own task"); await close(page);
-  await page.getByRole("button", { name: "Open note Study", exact: true }).click();
-  await page.locator(".note-options > summary").click(); await page.getByRole("button", { name: "Delete note…", exact: true }).click();
-  await page.getByLabel("Delete note destination").selectOption({ label: "Personal" });
-  await page.getByRole("button", { name: "Move tasks and archive note", exact: true }).click();
-  await expect(page.getByRole("dialog", { name: "Task list", exact: true })).toBeHidden();
-  await page.getByRole("button", { name: "Open note Personal", exact: true }).click();
-  await expect(page.locator(".note-list-task")).toHaveCount(3);
-  const moved = await page.locator(".note-list-task").evaluateAll((items) => items.map((e) => e.getAttribute("data-testid")));
-  expect(ids.every((id) => moved.includes(id))).toBe(true);
-  await close(page); await page.getByLabel("Show archived notes").check();
-  await page.getByRole("button", { name: "Restore note Study", exact: true }).click();
-  await page.getByRole("button", { name: "Open note Study", exact: true }).click();
-  await expect(page.locator(".note-list-task")).toHaveCount(0);
+test("archiving a note confirms a destination, preserves tasks, and allows reopening",async({page})=>{
+  const study=await createNote(page,"Study");
+  const one=await addNoteTask(page,study,"Task one");
+  const two=await addNoteTask(page,study,"Task two");
+  const ids=await Promise.all([one.getAttribute("data-testid"),two.getAttribute("data-testid")]);
+  const personal=await createNote(page,"Personal");
+  await addNoteTask(page,personal,"Own task");
+  await study.getByRole("button",{name:"Note options"}).click();
+  const options=page.getByRole("dialog",{name:"Note options"});
+  await options.getByText("Manage note").click();
+  await options.getByLabel("Move tasks to").selectOption({label:"Personal"});
+  await options.getByRole("button",{name:"Archive note"}).click();
+  await page.getByRole("dialog",{name:"Archive note?"}).getByRole("button",{name:"Confirm",exact:true}).click();
+  await expect(study).toHaveCount(0);
+  await expect(personal.locator(".paper-task")).toHaveCount(3);
+  for(const id of ids)await expect(personal.getByTestId(id!)).toBeVisible();
+  await page.getByText("Hidden and archived notes").click();
+  await page.getByRole("button",{name:"Reopen note"}).click();
+  await expect(study).toBeVisible();
+  await expect(study.locator(".paper-task")).toHaveCount(0);
 });

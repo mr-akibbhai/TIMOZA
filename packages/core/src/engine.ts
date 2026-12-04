@@ -563,6 +563,7 @@ export function applyCommand(original: Snapshot, command: Command): Snapshot {
           ...base,
           name: command.name ?? base.name,
           color: command.color ?? base.color,
+          customColor: command.customColor === undefined ? prior?.customColor : command.customColor,
           layout: { ...base.layout, ...command.layout },
         }),
         now,
@@ -654,6 +655,9 @@ export function applyCommand(original: Snapshot, command: Command): Snapshot {
     }
     case "editTask": {
       const old = taskById(s, command.id);
+      if (old.deletedAt) throw Error("Task is deleted");
+      if (command.expectedVersion !== undefined && command.expectedVersion !== old.version)
+        throw Error("This task changed while you were editing. Reopen it to review the latest version.");
       const input = taskInputSchema.parse(command.input);
       if (
         input.categoryId &&
@@ -1095,9 +1099,12 @@ export function validateCommand(raw: unknown): Command {
   }
   if ("id" in c) z.uuid().parse(c.id);
   if ("input" in c) taskInputSchema.parse(c.input);
+  if (c.type === "editTask" && c.expectedVersion !== undefined)
+    z.number().int().positive().parse(c.expectedVersion);
   if (c.type === "workspace") {
     if (c.name !== undefined) workspaceSchema.shape.name.parse(c.name);
     if (c.color !== undefined) workspaceSchema.shape.color.parse(c.color);
+    if (c.customColor !== undefined) workspaceSchema.shape.customColor.parse(c.customColor);
     if (c.layout !== undefined) layoutSchema.partial().strict().parse(c.layout);
   }
   if (c.type === "taskCard" || c.type === "checkItem") z.uuid().parse(c.taskId);

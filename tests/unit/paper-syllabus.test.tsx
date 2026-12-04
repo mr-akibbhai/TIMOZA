@@ -1,22 +1,32 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render } from "@testing-library/react";
 import { applyCommand, emptySnapshot } from "@timoza/core";
-import { AppContext, type AppContextValue } from "../../apps/web/src/context";
 import { PaperTask } from "../../apps/web/src/PaperNote";
+import { AppContext, type AppContextValue } from "../../apps/web/src/context";
+
 afterEach(cleanup);
-it("collapses after the same in-flight blur save without losing the draft or issuing a duplicate command", async () => {
-  const snapshot = applyCommand(emptySnapshot("71663ba0-b201-469f-8be1-8addb30bc32e"), { type: "createTask", input: {
-    title: "Task", description: "Saved", deadline: "2027-12-01T12:00:00Z", timezone: "Asia/Dhaka", categoryId: null, priority: "medium", labels: [], reminderMinutes: [],
-  } });
-  let finish!: () => void;
-  const pending = new Promise<void>((resolve) => { finish = resolve; }), execute = vi.fn(() => pending);
-  const ui = render(<AppContext.Provider value={{ snapshot, now: Date.parse("2026-12-01T00:00:00Z"), execute } as unknown as AppContextValue}><PaperTask task={snapshot.data.tasks[0]} /></AppContext.Provider>);
-  const toggle = ui.getByRole("button", { name: /^Syllabus/ }); fireEvent.click(toggle);
-  const field = ui.getByLabelText("Syllabus for Task"); fireEvent.change(field, { target: { value: "Draft\nSecond line" } });
-  fireEvent.blur(field); fireEvent.click(toggle);
-  await waitFor(() => expect(execute).toHaveBeenCalledTimes(1));
-  await act(async () => { finish(); await pending; });
-  await waitFor(() => expect(toggle.getAttribute("aria-expanded")).toBe("false"));
-  expect(execute).toHaveBeenCalledWith({ type: "syllabus", id: snapshot.data.tasks[0].id, text: "Draft\nSecond line", expectedVersion: 1 });
+const input = {
+  title: "Study", description: "Original syllabus", deadline: "2027-12-01T12:00:00Z",
+  timezone: "Asia/Dhaka", categoryId: null, priority: "medium" as const, labels: [],
+  reminderMinutes: [],
+};
+const fixture = () => applyCommand(emptySnapshot("71663ba0-b201-469f-8be1-8addb30bc32e"), {type:"createTask",input});
+
+it("renders existing syllabus inline and opens the editor only from Edit", () => {
+  const snapshot = fixture(), task = snapshot.data.tasks[0], edit = vi.fn();
+  const context = {snapshot, edit, now: Date.parse("2026-12-01")} as unknown as AppContextValue;
+  const ui = render(<AppContext.Provider value={context}><PaperTask task={task}/></AppContext.Provider>);
+  expect(ui.getByText("Original syllabus")).toBeDefined();
+  fireEvent.click(ui.getByRole("heading", {name:"Study"}));
+  expect(edit).not.toHaveBeenCalled();
+  fireEvent.click(ui.getByRole("button", {name:"Edit Study"}));
+  expect(edit).toHaveBeenCalledExactlyOnceWith(task);
+});
+
+it("rejects a stale task editor save while retaining the previously saved syllabus", () => {
+  const snapshot = fixture(), task = snapshot.data.tasks[0];
+  const saved = applyCommand(snapshot, {type:"editTask", id:task.id, expectedVersion:task.version, input:{...input,description:"Latest syllabus"}});
+  expect(() => applyCommand(saved, {type:"editTask",id:task.id,expectedVersion:task.version,input:{...input,description:"Stale draft"}})).toThrow("This task changed");
+  expect(saved.data.tasks[0].description).toBe("Latest syllabus");
 });

@@ -1,17 +1,29 @@
-import { useState } from "react";
-import { Button, Modal } from "@timoza/ui";
-import { UNNAMED_NOTE } from "@timoza/utils";
+import { useRef, useState } from "react";
+import { Plus } from "lucide-react";
+import { Button } from "@timoza/ui";
 import { useApp } from "./context";
 
 export function CreateNoteButton({ onCreated, disabled = false }: { onCreated?: (id: string) => void; disabled?: boolean }) {
   const { createNote } = useApp();
-  const [open, setOpen] = useState(false), [name, setName] = useState(""), [busy, setBusy] = useState(false), [error, setError] = useState("");
-  return <><Button variant="secondary" disabled={disabled} onClick={() => { setName(""); setError(""); setOpen(true); }}>Create New Note</Button>
-    <Modal open={open} onOpenChange={(value) => { if (!busy) setOpen(value); }} title="Create New Note" description="This will create a separate note for your tasks.">
-      <form onSubmit={(e) => { e.preventDefault(); if (busy) return; setBusy(true); setError("");
-        void createNote(name.trim() || UNNAMED_NOTE).then((id) => { setOpen(false); onCreated?.(id); }).catch((e: unknown) => setError(e instanceof Error ? e.message : "Could not create this note")).finally(() => setBusy(false));
-      }}><label>Note Name (Optional)<input autoFocus maxLength={80} placeholder="e.g. Personal" value={name} onChange={(e) => setName(e.target.value)} disabled={busy} /></label>
-        {error && <p role="alert">{error}</p>}<div className="form-footer"><Button type="button" variant="ghost" disabled={busy} onClick={() => setOpen(false)}>Cancel</Button><Button type="submit" disabled={busy}>{busy ? "Creating…" : "Create Note"}</Button></div>
-      </form>
-    </Modal></>;
+  const pending = useRef(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  async function create() {
+    if (pending.current) return;
+    pending.current = true;
+    setBusy(true);
+    setError("");
+    try {
+      const id = await createNote();
+      onCreated?.(id);
+    }
+    catch (error) { setError(error instanceof Error ? error.message : "Could not create the note."); }
+    finally { pending.current = false; setBusy(false); }
+  }
+
+  return <div className="create-note-control">
+    <Button disabled={disabled || busy} onClick={() => void create()}><Plus size={17} />{busy ? "Creating…" : "Create New Note"}</Button>
+    {error && <p role="alert">{error}</p>}
+  </div>;
 }

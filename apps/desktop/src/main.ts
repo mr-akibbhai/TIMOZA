@@ -25,7 +25,6 @@ import { PRODUCT_VERSION_LABEL } from "@timoza/utils";
 import { fitBounds, shouldRestoreTask, WindowStateStore, workspacePreferenceSchema, type Bounds } from "./window-state";
 import { assertWorkspaceCommand } from "./workspace-policy";
 let dashboard: BrowserWindow | null = null,
-  widget: BrowserWindow | null = null,
   tray: Tray | null = null,
   quitting = false,
   store: SqliteStore,
@@ -44,7 +43,6 @@ const noteWindows = new Map<
 const workspaceWindows = new Map<string, { window: BrowserWindow; userId: string; workspaceId: string }>();
 let windowState: WindowStateStore;
 let updates: UpdateManager;
-let restoreWidgetAfterAccount = false;
 const workAreas = () => [
   screen.getPrimaryDisplay().workArea,
   ...screen.getAllDisplays().filter((d) => d.id !== screen.getPrimaryDisplay().id).map((d) => d.workArea),
@@ -237,7 +235,7 @@ function setStartup(enabled: boolean) {
 if (testMode && process.env.TIMOZA_TEST_DATA)
   app.setPath("userData", process.env.TIMOZA_TEST_DATA);
 if (!testMode && !app.requestSingleInstanceLock()) app.quit();
-function secureWindow(options: Electron.BrowserWindowConstructorOptions, role: "dashboard" | "widget" | "note" | "workspace" = "dashboard", show = true) {
+function secureWindow(options: Electron.BrowserWindowConstructorOptions, role: "dashboard" | "note" | "workspace" = "dashboard", show = true) {
   const liveClock = role !== "dashboard";
   const w = new BrowserWindow({
     ...options,
@@ -267,7 +265,7 @@ function showDashboard(show = true) {
       height: 950,
       minWidth: 800,
       minHeight: 600,
-      title: "TIMOZA · Previous Tasks",
+      title: "TIMOZA",
     }, "dashboard", show);
     void dashboard.loadFile(file());
     dashboard.on("close", (e) => {
@@ -293,51 +291,6 @@ function showHistory(workspaceId: string | null = null) {
   dashboard!.focus();
   dashboard!.webContents.send("history:opened", workspaceId);
 }
-function showWidget() {
-  if (!widget || widget.isDestroyed()) {
-    const area = screen.getPrimaryDisplay().workArea;
-    const bounds = fitted(windowState.widget ?? {
-      x: prefs.x ?? area.x + area.width - 380,
-      y: prefs.y ?? area.y + 80,
-      width: 360,
-      height: prefs.expanded ? 620 : 360,
-    });
-    widget = secureWindow({
-      ...bounds,
-      minWidth: Math.min(320, bounds.width),
-      minHeight: Math.min(260, bounds.height),
-      maxWidth: 700,
-      maxHeight: 1000,
-      frame: false,
-      resizable: true,
-      alwaysOnTop: false,
-      skipTaskbar: true,
-      title: "TIMOZA Mini",
-    }, "widget");
-    widget.once("ready-to-show", () => { if (widget) applyBounds(widget, bounds); });
-    widget.setOpacity(prefs.opacity);
-    void widget.loadFile(file(), { hash: "widget" });
-    widget.on("close", (e) => {
-      if (!quitting) {
-        e.preventDefault();
-        widget?.hide();
-      }
-    });
-    let timer: ReturnType<typeof setTimeout>;
-    const persist = () => {
-      clearTimeout(timer);
-      timer = setTimeout(() => {
-        if (!widget || widget.isDestroyed()) return;
-        windowState.widget = fitted(widget.getNormalBounds());
-        saveWindowState();
-      }, 250);
-    };
-    widget.on("moved", persist);
-    widget.on("resized", persist);
-    widget.on("closed", () => clearTimeout(timer));
-  }
-  widget.show();
-}
 function persistPrefs() {
   writeFileSync(
     join(app.getPath("userData"), "widget.json"),
@@ -362,12 +315,6 @@ function notifyClock() {
 function activateAccount(uid: string | null) {
   if (activeUser === uid) return;
   // A stale renderer or saved UUID is never allowed to select the account.
-  if (activeUser && widget && !widget.isDestroyed()) {
-    windowState.widget = fitted(widget.getNormalBounds());
-    restoreWidgetAfterAccount = widget.isVisible();
-    widget.destroy(); // Discard the previous account's rendered Mini contents immediately.
-    widget = null;
-  }
   activeUser = null;
   for (const [key, note] of [...noteWindows]) {
     captureNote(key, note.window);
@@ -383,10 +330,6 @@ function activateAccount(uid: string | null) {
   const snapshot = store.read(uid); // Finish local initialization before restoring any notes.
   activeUser = uid;
   for (const w of BrowserWindow.getAllWindows()) w.webContents.send("account:changed", uid);
-  if (restoreWidgetAfterAccount) {
-    restoreWidgetAfterAccount = false;
-    showWidget();
-  }
   for (const [key, state] of Object.entries(windowState.notes)) {
     if (!key.startsWith(`${uid}:`) || !state.open) continue;
     const taskId = key.slice(37), task = snapshot.data.tasks.find((t) => t.id === taskId);
@@ -405,10 +348,10 @@ function activateAccount(uid: string | null) {
   if (workspaceWindows.size && dashboard) dashboard.hide();
 }
 function fitAllWindows() {
-  for (const w of [...[...noteWindows.values()].map((n) => n.window), ...[...workspaceWindows.values()].map((n) => n.window), widget]) {
+  for (const w of [...[...noteWindows.values()].map((n) => n.window), ...[...workspaceWindows.values()].map((n) => n.window)]) {
     if (!w || w.isDestroyed()) continue;
     const bounds = fitted(w.getNormalBounds());
-    const minimum = w === widget || [...workspaceWindows.values()].some((n) => n.window === w) ? [320, 260] : [260, 200];
+    const minimum = [...workspaceWindows.values()].some((n) => n.window === w) ? [320, 260] : [260, 200];
     w.setMinimumSize(Math.min(minimum[0], bounds.width), Math.min(minimum[1], bounds.height));
     applyBounds(w, bounds);
   }
@@ -422,7 +365,6 @@ function trusted(event: Electron.IpcMainInvokeEvent) {
     !owner ||
     ![
       dashboard,
-      widget,
       ...[...noteWindows.values()].map((n) => n.window),
       ...[...workspaceWindows.values()].map((n) => n.window),
     ].includes(owner) ||
@@ -696,36 +638,14 @@ app.whenReady().then(async () => {
   });
   ipcMain.handle("widget:action", (event, action) => {
     trusted(event);
-    switch (
-      z.enum(["show", "hide", "dashboard", "toggle", "quit"]).parse(action)
-    ) {
-      case "show":
-        showWidget();
-        break;
-      case "hide":
-        widget?.hide();
-        break;
-      case "dashboard":
-        showApplication();
-        break;
-      case "toggle":
-        widget?.isVisible() ? widget.hide() : showWidget();
-        break;
-      case "quit":
-        quitting = true;
-        app.quit();
-    }
+    if (action !== "dashboard") throw Error("This desktop widget action is no longer available");
+    showApplication();
   });
   ipcMain.handle("widget:preferences", (event, patch) => {
     trusted(event);
     const priorStartup = prefs.startup;
-    const priorExpanded = prefs.expanded;
     prefs = settingsSchema.shape.widget.parse(patch);
     persistPrefs();
-    widget?.setAlwaysOnTop(false);
-    widget?.setOpacity(prefs.opacity);
-    if (widget && priorExpanded !== prefs.expanded)
-      applyBounds(widget, { ...widget.getNormalBounds(), height: prefs.expanded ? 620 : 360 });
     if (priorStartup !== prefs.startup) setStartup(prefs.startup);
   });
   tray = new Tray(
@@ -737,8 +657,6 @@ app.whenReady().then(async () => {
   tray.setContextMenu(
     Menu.buildFromTemplate([
       trayWindowActions(showApplication, () => { quitting = true; app.quit(); })[0],
-      { label: "Show floating widget", click: showWidget },
-      { label: "Hide widget", click: () => widget?.hide() },
       { type: "separator" },
       {
         label: "Launch at startup",
@@ -782,7 +700,6 @@ app.on("before-quit", () => {
   quitting = true;
   for (const [key, note] of noteWindows) captureNote(key, note.window);
   for (const [key, note] of workspaceWindows) captureWorkspace(key, note.window);
-  if (widget && !widget.isDestroyed()) windowState.widget = fitted(widget.getNormalBounds());
   if (windowState) saveWindowState();
   tray?.destroy();
 });

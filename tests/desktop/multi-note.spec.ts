@@ -9,7 +9,7 @@ const launch = async () => {
   app = await electron.launch({ ...(process.env.TIMOZA_PACKAGED === "1" ? { executablePath: resolve(process.env.TIMOZA_TEST_EXECUTABLE!), args: [] } : { args: [resolve("apps/desktop")] }), env: { ...process.env, TIMOZA_TEST: "1", TIMOZA_TEST_DATA: userData } });
   await waitForInitialDocument(app);
   dashboard = app.windows().find((w) => w.url().startsWith("file:") && !w.url().includes("#"))!;
-  await expect(dashboard.getByRole("heading", { name: "Previous Tasks", exact: true })).toBeVisible();
+  await expect(dashboard.getByRole("heading", { name: "Your notes", exact: true })).toBeVisible();
   expect(await app.evaluate(({ app }) => app.getPath("userData"))).toBe(userData);
 };
 const snapshot = () => paperSnapshot(dashboard), notePages = () => paperPages(app);
@@ -23,19 +23,19 @@ test("deadline ordering, Done/reopen/archive controls and note identity persist 
   await add(note.page, "A", "A syllabus", "2027-12-15T12:00"); await add(note.page, "B", "B syllabus", "2027-12-20T12:00"); await add(note.page, "D", "D syllabus", "2027-12-10T12:00");
   const before = await snapshot(), order = () => note.page.locator(".paper-task-title").allTextContents();
   await expect.poll(order).toEqual(["D", "A", "B"]);
-  await note.page.getByRole("button", { name: "Mark D Done", exact: true }).click();
+  await note.page.getByRole("checkbox", { name: "Completed: D", exact: true }).check();
   await expect.poll(order).toEqual(["A", "B", "D"]); await expect(note.page.locator(".paper-task").last()).toHaveClass(/is-done/);
-  await expect(note.page.locator(".paper-task").last().getByText("Done", { exact: true })).toBeVisible();
+  await expect(note.page.locator(".paper-task").last().locator(".paper-task-heading").getByRole("checkbox", { name: "Completed: D" })).toBeChecked();
   await expect(note.page.locator(".paper-task").last().locator(".paper-task-title")).toHaveCSS("text-decoration-line", "line-through");
-  await note.page.getByRole("button", { name: "Mark D Active", exact: true }).click(); await expect.poll(order).toEqual(["D", "A", "B"]);
-  await note.page.getByRole("button", { name: "Task actions: A", exact: true }).click(); await note.page.getByRole("menuitem", { name: "Change deadline", exact: true }).click();
-  const editor = note.page.getByRole("dialog", { name: "Task details", exact: true });
-  await editor.getByLabel("Deadline", { exact: true }).fill("2027-12-09T12:00"); await editor.getByRole("button", { name: "Save changes", exact: true }).click();
+  await note.page.getByRole("checkbox", { name: "Completed: D", exact: true }).uncheck(); await expect.poll(order).toEqual(["D", "A", "B"]);
+  await note.page.getByRole("button", { name: "Change deadline for A", exact: true }).click();
+  const editor = note.page.getByRole("dialog", { name: "Change deadline", exact: true });
+  await editor.getByLabel(/^Deadline/).fill("2027-12-09T12:00"); await editor.getByRole("button", { name: "Save deadline", exact: true }).click();
   await expect.poll(order).toEqual(["A", "D", "B"]);
   await note.page.getByRole("button", { name: "Archive A", exact: true }).click(); await expect.poll(order).toEqual(["D", "B"]);
-  await paperHistory(dashboard, note.id); await dashboard.getByLabel("Previous task status").selectOption("archived");
-  await dashboard.getByRole("button", { name: "Open task: A", exact: true }).click(); await expect.poll(order).toEqual(["A", "D", "B"]);
-  await note.page.getByRole("button", { name: "Mark B Done", exact: true }).click();
+  await paperHistory(dashboard, note.id); await dashboard.getByText("Archived tasks (1)", { exact: true }).click();
+  await dashboard.getByRole("button", { name: "Restore", exact: true }).click(); await expect.poll(order).toEqual(["A", "D", "B"]);
+  await note.page.getByRole("checkbox", { name: "Completed: B", exact: true }).check();
   await expect(note.page.locator(".paper-task").last()).toHaveClass(/is-done/);
   await app.close(); await launch(); await expect.poll(() => notePages().length).toBe(1); const restored = notePages()[0];
   await expect.poll(() => restored.locator(".paper-task-title").allTextContents()).toEqual(["A", "D", "B"]);
@@ -52,13 +52,13 @@ test("real deadline expiry persists once without restart and Done survives relau
     const next = await window.timoza!.execute(uid, { type: "createTask", workspaceId: wid, input: { title: "Due shortly", description: "Retain this syllabus", deadline: new Date(Date.now() + 2500).toISOString(), timezone: "Asia/Dhaka", categoryId: null, priority: "medium", labels: [], reminderMinutes: [] } });
     return next.data.tasks.at(-1)!.id;
   }, { uid: s.userId, wid: note.id });
-  await expect(note.page.getByRole("button", { name: "Mark Due shortly Active", exact: true })).toBeVisible();
-  await expect(note.page.locator(".paper-done-label")).toHaveText("Done");
+  await expect(note.page.getByRole("checkbox", { name: "Completed: Due shortly", exact: true })).toBeChecked();
+  await expect(note.page.locator(".paper-task")).toHaveAttribute("data-task-state", "completed");
   await app.close(); await launch(); const after = await snapshot();
   expect(after.data.tasks.find(t => t.id === id)).toMatchObject({ id, status: "completed", description: "Retain this syllabus" });
   expect(after.data.task_events.filter(e => e.taskId === id && e.kind === "completed")).toHaveLength(1);
   await expect.poll(() => notePages().length).toBe(1);
-  await expect(notePages()[0].locator(".paper-done-label")).toHaveText("Done");
+  await expect(notePages()[0].getByRole("checkbox", { name: "Completed: Due shortly", exact: true })).toBeChecked();
 });
 
 test("multiple tasks stay inside one paper note and a second note leaves the first intact", async () => {
@@ -70,23 +70,27 @@ test("multiple tasks stay inside one paper note and a second note leaves the fir
   await expect(a.page.locator(".paper-task")).toHaveCount(2); await expect(b.page.locator(".paper-task")).toHaveCount(1);
 });
 
-test("task menus edit, move, complete, restore and confirm deletion while retaining history", async () => {
+test("dedicated task controls edit, move, complete, restore and confirm deletion while retaining history", async () => {
   const a = await makeNote("Study"); await add(a.page, "Keep A"); await add(a.page, "Editable");
   await paperHistory(dashboard, a.id); const b = await makeNote("Personal"); await add(b.page, "Keep B");
   const task = (await snapshot()).data.tasks.find((t) => t.title === "Editable")!;
-  await a.page.getByRole("button", { name: "Task actions: Editable", exact: true }).click(); await a.page.getByRole("menuitem", { name: "Edit task", exact: true }).click();
-  const editor = a.page.getByRole("dialog", { name: "Task details", exact: true });
-  await editor.getByLabel("Syllabus", { exact: true }).fill("Updated syllabus"); await editor.getByRole("button", { name: "Save changes", exact: true }).click();
-  await a.page.getByRole("button", { name: "Task actions: Editable", exact: true }).click(); await a.page.getByRole("menuitem", { name: "Move to another note", exact: true }).click();
-  await a.page.getByLabel("Move task destination").selectOption(b.id); await a.page.getByRole("button", { name: "Move task", exact: true }).click();
-  await expect(a.page.getByRole("button", { name: "Task actions: Editable", exact: true })).toHaveCount(0);
-  await expect(b.page.getByRole("button", { name: "Task actions: Editable", exact: true })).toBeVisible();
-  await b.page.getByRole("button", { name: "Task actions: Editable", exact: true }).click(); await b.page.getByRole("menuitem", { name: "Done", exact: true }).click();
-  await paperHistory(dashboard, b.id); await dashboard.getByRole("button", { name: "Open task: Editable", exact: true }).click();
-  await b.page.getByRole("button", { name: "Task actions: Editable", exact: true }).click(); await b.page.getByRole("menuitem", { name: "Delete task", exact: true }).click();
-  const confirmation = b.page.getByRole("dialog", { name: "Delete task?", exact: true }); await confirmation.getByRole("button", { name: "Cancel", exact: true }).click();
+  await a.page.getByRole("button", { name: "Edit Editable", exact: true }).click();
+  const editor = a.page.getByRole("dialog", { name: "Edit Task", exact: true });
+  await editor.getByLabel("Syllabus (optional)", { exact: true }).fill("Updated syllabus"); await editor.getByRole("button", { name: "Save changes", exact: true }).click();
+  await expect(editor).toBeHidden();
+  await a.page.getByRole("button", { name: "Edit Editable", exact: true }).click();
+  await editor.getByText("Task actions and activity", { exact: true }).click();
+  await editor.getByLabel("Move to note").selectOption(b.id);
+  await expect(a.page.getByRole("heading", { name: "Editable", exact: true })).toHaveCount(0);
+  await expect(b.page.getByRole("heading", { name: "Editable", exact: true })).toBeVisible();
+  await b.page.getByRole("checkbox", { name: "Completed: Editable", exact: true }).check();
+  await expect(b.page.getByRole("checkbox", { name: "Completed: Editable", exact: true })).toBeChecked();
+  await b.page.getByRole("checkbox", { name: "Completed: Editable", exact: true }).uncheck();
+  await expect(b.page.getByRole("checkbox", { name: "Completed: Editable", exact: true })).not.toBeChecked();
+  await b.page.getByRole("button", { name: "Edit Editable", exact: true }).click(); await b.page.getByRole("button", { name: "Delete task", exact: true }).click();
+  const confirmation = b.page.getByRole("dialog", { name: "Delete this task?", exact: true }); await confirmation.getByRole("button", { name: "Cancel", exact: true }).click();
   expect((await snapshot()).data.tasks.find((t) => t.id === task.id)?.deletedAt).toBeNull();
-  await b.page.getByRole("button", { name: "Task actions: Editable", exact: true }).click(); await b.page.getByRole("menuitem", { name: "Delete task", exact: true }).click(); await confirmation.getByRole("button", { name: "Confirm", exact: true }).click();
+  await b.page.getByRole("button", { name: "Delete task", exact: true }).click(); await confirmation.getByRole("button", { name: "Confirm", exact: true }).click();
   const after = await snapshot(); expect(after.data.tasks.find((t) => t.id === task.id)).toMatchObject({ id: task.id, description: "Updated syllabus", deletedAt: expect.any(String) });
   expect(after.data.task_events.some((e) => e.taskId === task.id && e.kind === "completed" && e.context?.workspaceId === b.id)).toBe(true);
   expect(after.data.task_events.some((e) => e.taskId === task.id && e.kind === "deleted")).toBe(true); expect(notePages()).toHaveLength(2);
@@ -99,8 +103,8 @@ test("long lists scroll under the menu strip and restore geometry, pin, size and
   await list.evaluate((e) => { e.scrollTop = 450; e.dispatchEvent(new Event("scroll", { bubbles: true })); });
   await expect.poll(() => dashboard.evaluate(async ({ uid, id }) => (await window.timoza!.workspacePreferences(uid, id)).scrollTop, { uid: s.userId, id: a.id })).toBeGreaterThan(0);
   expect(await a.page.locator(".paper-drag-strip").boundingBox()).toEqual(header); expect(await list.evaluate((e) => e.scrollHeight > e.clientHeight)).toBe(true);
-  await paperOptions(dashboard, a.id);
-  await expect(dashboard.getByRole("checkbox", { name: "Always on top", exact: true })).toHaveCount(0);
+  await paperOptions(a.page);
+  await expect(a.page.getByRole("checkbox", { name: "Always on top", exact: true })).toHaveCount(0);
   await dashboard.evaluate(async ({ uid, id }) => window.timoza!.workspacePreferences(uid, id, { alwaysOnTop: true }), { uid: s.userId, id: a.id });
   await expect.poll(() => dashboard.evaluate(async ({ uid, id }) => (await window.timoza!.workspacePreferences(uid, id)).alwaysOnTop, { uid: s.userId, id: a.id })).toBe(false);
   expect(await app.evaluate(({ BrowserWindow }, id) => BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes(id))!.isAlwaysOnTop(), a.id)).toBe(false);
@@ -108,19 +112,19 @@ test("long lists scroll under the menu strip and restore geometry, pin, size and
   await app.close(); await launch(); await expect.poll(() => notePages().length).toBe(1);
   const restored = notePages()[0]; await expect.poll(() => app.evaluate(({ BrowserWindow }, id) => BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes(id))!.getBounds(), a.id)).toEqual(bounds);
   await expect.poll(() => restored.getByLabel("Tasks in Study", { exact: true }).evaluate((e) => e.scrollTop)).toBeGreaterThan(0);
-  await paperOptions(dashboard, a.id); await expect(dashboard.getByRole("checkbox", { name: "Always on top", exact: true })).toHaveCount(0);
-  await dashboard.getByLabel("Note display mode", { exact: true }).selectOption("compact");
-  expect(await dashboard.evaluate(async ({ uid, id }) => (await window.timoza!.workspacePreferences(uid, id)).mode, { uid: s.userId, id: a.id })).toBe("compact");
+  await paperOptions(restored); await expect(restored.getByRole("checkbox", { name: "Always on top", exact: true })).toHaveCount(0);
+  await restored.getByLabel("Note display mode", { exact: true }).selectOption("compact");
+  await expect.poll(() => dashboard.evaluate(async ({ uid, id }) => (await window.timoza!.workspacePreferences(uid, id)).mode, { uid: s.userId, id: a.id })).toBe("compact");
 });
 
 test("closing preserves tasks; archiving moves records without deleting task or history data", async () => {
   const a = await makeNote("Study"); await add(a.page, "Keep this task"); await paperHistory(dashboard, a.id); const b = await makeNote("Personal");
-  const before = await snapshot(); await paperOptions(dashboard, a.id); await dashboard.getByRole("button", { name: "Close note", exact: true }).click();
+  const before = await snapshot(); await paperOptions(a.page); await a.page.getByRole("button", { name: "Close note", exact: true }).click();
   await expect.poll(() => notePages().length).toBe(1); expect((await snapshot()).data.tasks).toEqual(before.data.tasks);
   await dashboard.evaluate(async ({ uid, a, b }) => window.timoza!.execute(uid, { type: "archiveWorkspace", id: a, destinationId: b }), { uid: before.userId, a: a.id, b: b.id });
   const after = await snapshot(); expect(after.data.tasks).toEqual(before.data.tasks); expect(after.data.task_events.slice(0, before.data.task_events.length)).toEqual(before.data.task_events);
   expect(after.data.task_cards[0].workspaceId).toBe(b.id); expect(after.data.workspaces.find((w) => w.id === a.id)?.layout.closed).toBe(true);
-  await expect(b.page.getByRole("button", { name: "Task actions: Keep this task", exact: true })).toBeVisible();
+  await expect(b.page.getByRole("heading", { name: "Keep this task", exact: true })).toBeVisible();
 });
 
 test("note-scoped IPC rejects foreign tasks, global writes, foreign History and malformed geometry", async () => {
@@ -151,11 +155,16 @@ test("simulated wake completes only expired deadlines and retains Done tasks in 
 });
 
 test("minimized state restores; Show on Desktop reveals it and close stays non-destructive", async () => {
-  const a = await makeNote("Minimized"); await add(a.page, "Retained"); await paperOptions(dashboard, a.id); await dashboard.getByRole("button", { name: "Minimize note", exact: true }).click();
+  const a = await makeNote("Minimized"); await add(a.page, "Retained"); await a.page.getByRole("button", { name: "Minimize TIMOZA window", exact: true }).click();
   await expect.poll(() => app.evaluate(({ BrowserWindow }, id) => BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes(id))!.isMinimized(), a.id)).toBe(true);
   await app.close(); await launch(); await expect.poll(() => notePages().length).toBe(1); await expect.poll(() => app.evaluate(({ BrowserWindow }, id) => BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes(id))!.isMinimized(), a.id)).toBe(true);
-  await paperOptions(dashboard, a.id); await dashboard.getByRole("button", { name: "Show note on Desktop", exact: true }).click(); await expect.poll(() => app.evaluate(({ BrowserWindow }, id) => BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes(id))!.isMinimized(), a.id)).toBe(false);
-  await dashboard.getByRole("button", { name: "Close note", exact: true }).click(); await app.close(); await launch(); expect(notePages()).toHaveLength(0); expect((await snapshot()).data.tasks).toHaveLength(1); expect((await snapshot()).data.workspaces[0].layout.closed).toBe(false);
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find(w => !w.webContents.getURL().includes("#"))?.focus());
+  const reopen = dashboard.getByRole("button", { name: "Open Minimized on desktop", exact: true });
+  await expect(reopen).toBeVisible();
+  await expect(reopen).toBeEnabled();
+  await reopen.press("Enter");
+  await expect.poll(() => app.evaluate(({ BrowserWindow }, id) => BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes(id))!.isMinimized(), a.id)).toBe(false);
+  await paperOptions(notePages()[0]); await notePages()[0].getByRole("button", { name: "Close note", exact: true }).click(); await app.close(); await launch(); expect(notePages()).toHaveLength(0); expect((await snapshot()).data.tasks).toHaveLength(1); expect((await snapshot()).data.workspaces[0].layout.closed).toBe(false);
 });
 
 test("display changes keep all native paper windows within the available work areas", async () => {
