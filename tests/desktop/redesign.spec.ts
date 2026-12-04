@@ -17,9 +17,22 @@ test("creates a native note, adds a task there, and opens My Tasks with the note
     await dashboard.getByRole("button",{name:"Create New Note"}).click();
     await expect.poll(() => app.windows().filter(p=>p.url().includes("#workspace=")).length).toBe(1);
     const note = app.windows().find(p=>p.url().includes("#workspace="))!;
-    await note.getByRole("button",{name:"Add Task",exact:true}).click();
+    const header = note.locator(".paper-drag-strip");
+    const workspaceId = new URLSearchParams(new URL(note.url()).hash.slice(1)).get("workspace");
+    expect(workspaceId).toBeTruthy();
+    const account = await dashboard.evaluate(() => window.timoza!.currentAccount());
+    await note.evaluate(({ account, workspaceId }) =>
+      window.timoza!.workspacePreferences(account!, workspaceId!, { mode: "compact" }),
+    { account, workspaceId });
+    expect(await header.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    const add = header.getByRole("button", { name: "Add Task", exact: true });
+    await expect(add).toHaveAttribute("title", "Add Task");
+    await add.click();
     const form = note.getByRole("dialog",{name:"Create New Task"});
-    await form.getByLabel("Task title").fill("Native task");
+    const title = form.getByRole("textbox", { name: "Task title", exact: true });
+    await expect(title).toBeFocused();
+    await expect(title).toHaveValue("");
+    await title.fill("Native task");
     await form.getByLabel(/^Deadline/).fill("2027-12-20T12:00");
     await form.getByRole("button",{name:"Create task",exact:true}).click();
     await expect(note.getByRole("heading",{name:"Native task"})).toBeVisible();

@@ -41,7 +41,6 @@
 .paper-icon { display: inline-grid; place-items: center; border-radius: 8px; min-width: 34px; min-height: 34px; color: inherit; -webkit-app-region: no-drag; }
 .paper-icon:hover, .paper-task-controls button:hover { background: color-mix(in srgb, currentColor 11%, transparent); }
 .paper-content { padding: 13px 14px 16px; }
-.paper-note .paper-content > button { color: inherit; background: transparent; border: 1px solid color-mix(in srgb, currentColor 34%, transparent); }
 .paper-task-title { font-size: 18px; font-weight: 650; margin: 0; }
 .paper-task-heading { justify-content: space-between; }
 .paper-description, .paper-syllabus-text { margin: 7px 0; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; }

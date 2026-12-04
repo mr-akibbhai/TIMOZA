@@ -200,6 +200,9 @@ export function PaperNote({ workspace, native = false }: { workspace: Workspace;
       <button className="paper-icon" aria-label="Open My Tasks" title="My Tasks" onClick={() => openHistory(workspace.id)}><Ellipsis size={22} /></button>
       <h2 className="paper-note-name">{workspace.name}</h2>
       {!native && window.timoza && <button className="paper-icon" aria-label={`Open ${workspace.name} on desktop`} title="Open on desktop" onClick={() => void window.timoza!.workspaceWindow("open", snapshot.userId, workspace.id).catch(() => {})}><ExternalLink size={16} /></button>}
+      <button type="button" className="paper-icon" aria-label="Add Task" title="Add Task" onClick={() => edit(undefined, undefined, workspace.id)}>
+        <Plus size={16} aria-hidden="true" />
+      </button>
       <button className="paper-icon" aria-label="Note options" title="Note options" onClick={() => setOptions(true)}><Settings2 size={17} /></button>
       {native && <NativeWindowControls />}
     </div>
@@ -209,7 +212,6 @@ export function PaperNote({ workspace, native = false }: { workspace: Workspace;
       const scrollTop = list.current?.scrollTop ?? 0;
       timer.current = setTimeout(() => void window.timoza!.workspacePreferences(snapshot.userId, workspace.id, { scrollTop }).catch(() => {}), 200);
     }}><div ref={content} className="paper-content">
-      <Button variant="secondary" onClick={() => edit(undefined, undefined, workspace.id)}><Plus size={16} />Add Task</Button>
       {tasks.map(task => <PaperTask key={task.id} task={task} />)}
       {!tasks.length && <p className="paper-empty">No tasks in this note yet.</p>}
     </div></div>

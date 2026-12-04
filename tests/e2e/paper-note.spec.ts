@@ -24,6 +24,8 @@ test("notes preserve separate countdowns and task identity after editing and und
   await expect(note.locator(".paper-task").first()).toHaveAttribute("data-testid",id!);
   const second=await createNote(page,"Personal");
   await addNoteTask(page,second,"Reading","Chapter one");
+  await expect(second.getByRole("heading", { name: "Reading", exact: true })).toBeVisible();
+  await expect(note.getByRole("heading", { name: "Reading", exact: true })).toHaveCount(0);
   await page.reload();
   await expect(note.locator(".paper-task")).toHaveCount(2);
   await expect(second.locator(".paper-task")).toHaveCount(1);
@@ -33,6 +35,9 @@ test("notes preserve separate countdowns and task identity after editing and und
 for (const width of [375, 390, 430, 768, 1024, 1366, 1920]) test("notes remain readable at "+width+"px without overlap", async ({page}, info) => {
   await page.setViewportSize({width,height:960});
   const note=await createNote(page,"Syllabus");
+  await expect(note.locator(".paper-scroll").getByRole("button", { name: "Add Task", exact: true })).toHaveCount(0);
+  const header = note.locator(".paper-drag-strip");
+  expect(await header.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
   const first=await addNoteTask(page,note,"Task one","An independent multiline syllabus.\n".repeat(30),"2027-12-01T12:00");
   const second=await addNoteTask(page,note,"Task two","Syllabus two","2027-12-02T12:00");
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
